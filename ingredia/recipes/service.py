@@ -16,6 +16,7 @@ from ingredia.accounts.stock_expiry import fill_missing_expiry
 from ingredia.clock import current_date
 from ingredia.recipes.availability import check_ingredient
 from ingredia.recipes.models import (
+    MAX_RECIPE_HISTORY,
     Availability,
     RecipeSnapshot,
     RecipeSuggestions,
@@ -33,8 +34,18 @@ class RecipeGenerator(Protocol):
 
     source: str
 
-    async def suggest(self, stock: list[BatchView]) -> RecipeSuggestions:
-        """Return validated dish proposals without availability claims or stock mutations."""
+    async def suggest(
+        self, stock: list[BatchView], *, excluded_titles: tuple[str, ...] = ()
+    ) -> RecipeSuggestions:
+        """Вернуть новые проверенные предложения без изменения запасов.
+
+        Args:
+            stock: Доступные продукты пользователя.
+            excluded_titles: Названия ранее показанных блюд для исключения повторов.
+
+        Returns:
+            До трёх новых предложений для проверки доступности ингредиентов.
+        """
         ...
 
 
@@ -82,8 +93,53 @@ class RecipeService:
             ],
         )
 
-    async def generate(self, actor: int, event_id: int) -> list[RecipeView]:
-        """Use current non-expired stock and persist snapshots after a second access check."""
+    async def _history(self, actor: int, previous_id: str | None) -> list[str]:
+        """Прочитать собственную неиспользованную историю перед платным запросом.
+
+        Args:
+            actor: Доверенный Telegram ID пользователя.
+            previous_id: ID рецепта из предыдущей подборки или None для нового поиска.
+
+        Returns:
+            Названия блюд, уже показанных в этой цепочке подборок.
+
+        Raises:
+            AccessDenied: Подборка чужая, удалена или уже продолжена.
+        """
+        if previous_id is None:
+            return []
+        async with self._sessions.begin() as session:
+            owner = await active_account(session, actor)
+            row = await session.scalar(
+                select(Recipe).where(Recipe.id == previous_id, Recipe.owner_id == owner.id)
+            )
+            if row is None:
+                raise AccessDenied
+            snapshot = RecipeSnapshot.model_validate(row.payload)
+            if snapshot.continued:
+                raise AccessDenied
+            return snapshot.seen_titles or [snapshot.proposal.title]
+
+    async def generate(
+        self, actor: int, event_id: int, *, previous_id: str | None = None
+    ) -> list[RecipeView]:
+        """Подобрать до трёх новых блюд и атомарно сохранить продолжение подборки.
+
+        Args:
+            actor: Доверенный Telegram ID владельца запасов.
+            event_id: Ключ явного запроса для защиты от повторов и частых нажатий.
+            previous_id: Собственный рецепт предыдущей подборки для исключения повторов.
+
+        Returns:
+            До трёх новых карточек; пустой список при отсутствии доступных продуктов.
+
+        Raises:
+            AccessDenied: Аккаунт или продолжение подборки недоступны.
+            RecognitionFailure: Отказ модели, лимита или отсутствие новых вариантов.
+        """
+        excluded = await self._history(actor, previous_id)
+        if len(excluded) >= MAX_RECIPE_HISTORY:
+            raise RecognitionFailure(FailureCode.NO_NEW_RECIPES)
         stock = await self._stock(actor)
         usable = [row for row in stock if row.expiry is None or row.expiry >= self._today()]
         if not usable:
@@ -91,27 +147,57 @@ class RecipeService:
         try:
             with self._admission.admit(actor, event_id):
                 async with asyncio.timeout(65):
-                    proposals = await self._generator.suggest(usable)
+                    proposals = await self._generator.suggest(
+                        usable, excluded_titles=tuple(excluded)
+                    )
+                keys = {" ".join(title.casefold().split()) for title in excluded}
+                fresh = []
+                for proposal in proposals.recipes:
+                    key = " ".join(proposal.title.casefold().split())
+                    if key not in keys:
+                        keys.add(key)
+                        fresh.append(proposal)
+                fresh = fresh[: MAX_RECIPE_HISTORY - len(excluded)]
+                if not fresh:
+                    raise RecognitionFailure(FailureCode.NO_NEW_RECIPES)
+                history = excluded + [item.title for item in fresh]
+                current = await self._stock(actor)
+                async with self._sessions.begin() as session:
+                    owner = await active_account(session, actor)
+                    if previous_id is not None:
+                        previous = await session.scalar(
+                            select(Recipe)
+                            .where(Recipe.id == previous_id, Recipe.owner_id == owner.id)
+                            .with_for_update()
+                        )
+                        if previous is None:
+                            raise AccessDenied
+                        snapshot = RecipeSnapshot.model_validate(previous.payload)
+                        if snapshot.continued:
+                            raise AccessDenied
+                        previous.payload = snapshot.model_copy(
+                            update={"continued": True}
+                        ).model_dump(mode="json")
+                    if previous_id is None:
+                        await session.execute(
+                            delete(Recipe).where(
+                                Recipe.owner_id == owner.id, Recipe.favorite.is_(False)
+                            )
+                        )
+                    rows = [
+                        Recipe(
+                            owner_id=owner.id,
+                            payload=RecipeSnapshot(
+                                proposal=item, source=self._generator.source, seen_titles=history
+                            ).model_dump(mode="json"),
+                        )
+                        for item in fresh
+                    ]
+                    session.add_all(rows)
+                    await session.flush()
+                    views = [self._view(row, current) for row in rows]
         except TimeoutError:
             raise RecognitionFailure(FailureCode.TIMEOUT) from None
-        current = await self._stock(actor)
-        async with self._sessions.begin() as session:
-            owner = await active_account(session, actor)
-            await session.execute(
-                delete(Recipe).where(Recipe.owner_id == owner.id, Recipe.favorite.is_(False))
-            )
-            rows = [
-                Recipe(
-                    owner_id=owner.id,
-                    payload=RecipeSnapshot(proposal=item, source=self._generator.source).model_dump(
-                        mode="json"
-                    ),
-                )
-                for item in proposals.recipes
-            ]
-            session.add_all(rows)
-            await session.flush()
-            views = [self._view(row, current) for row in rows]
 
         def rank(view: RecipeView) -> tuple[int, int, date]:
             return (

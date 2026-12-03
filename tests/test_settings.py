@@ -20,7 +20,7 @@ def test_nested_environment_fields_and_secret_representations(monkeypatch):
         "TELEGRAM__TRIAL__ALLOWED_USER_IDS": "[1, 2]",
         "AI__PROVIDER": "groq",
         "AI__GROQ__API_KEY": "synthetic-groq-key",
-        "AI__ZAI__API_KEY": "synthetic-zai-key",
+        "AI__OPENROUTER__API_KEY": "synthetic-openrouter-key",
         "DATABASE__URL": "postgresql+asyncpg://synthetic:password@localhost/db",
         "LOGGING__LEVEL": "WARNING",
     }
@@ -38,7 +38,7 @@ def test_nested_environment_fields_and_secret_representations(monkeypatch):
         "TELEGRAM__USER__TOKEN",
         "TELEGRAM__ADMIN__TOKEN",
         "AI__GROQ__API_KEY",
-        "AI__ZAI__API_KEY",
+        "AI__OPENROUTER__API_KEY",
         "DATABASE__URL",
     ]:
         assert values[name] not in repr(config)
@@ -50,14 +50,14 @@ def test_process_environment_overrides_one_nested_dotenv_field(tmp_path, monkeyp
     dotenv.write_text(
         "TELEGRAM__USER__TOKEN=synthetic-token\n"
         "TELEGRAM__USER__USERNAME=synthetic_bot\n"
-        "AI__PROVIDER=zai\nAI__ZAI__API_KEY=synthetic-zai\n"
+        "AI__PROVIDER=openrouter\nAI__OPENROUTER__API_KEY=synthetic-openrouter\n"
         "AI__GROQ__API_KEY=synthetic-groq\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("AI__PROVIDER", "groq")
     config = Settings(_env_file=dotenv)
     assert config.ai.provider == "groq"
-    assert config.ai.zai.api_key.get_secret_value() == "synthetic-zai"
+    assert config.ai.openrouter.api_key.get_secret_value() == "synthetic-openrouter"
     assert config.ai.groq.api_key.get_secret_value() == "synthetic-groq"
     assert config.telegram.admin.token is None and not config.telegram.admin.user_ids
     assert config.database.url is None and config.logging.level == "INFO"

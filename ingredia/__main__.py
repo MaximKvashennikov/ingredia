@@ -14,8 +14,8 @@ def main() -> None:
         for secret in (
             config.telegram.user.token,
             config.telegram.admin.token,
-            config.ai.zai.api_key,
             config.ai.groq.api_key,
+            config.ai.openrouter.api_key,
             config.database.url,
         )
         if secret is not None

@@ -47,7 +47,7 @@ def test_lifespan_starts_and_stops_polling(monkeypatch):
             user=UserBotSettings(token=SecretStr("123456:TEST"), username="trial_bot"),
             trial=TrialSettings(open_access=True),
         ),
-        ai=AISettings(zai=ProviderCredentials(api_key=SecretStr("fake-key"))),
+        ai=AISettings(provider="groq", groq=ProviderCredentials(api_key=SecretStr("fake-key"))),
     )
     application = app_module.create_app(config)
 

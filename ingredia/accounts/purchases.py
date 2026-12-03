@@ -1,4 +1,4 @@
-"""Validated purchase previews and explicit conversion to inventory commands."""
+"""Проверенные предварительные списки и сохранение известных атрибутов покупок."""
 
 from decimal import Decimal
 from uuid import UUID
@@ -24,9 +24,19 @@ class PurchasePreview(PurchaseContents):
 
 
 def to_stock(product: ProductObservation) -> BatchInput:
-    """Preserve unknown values and multiply known package volumes exactly once."""
-    if product.name is None or product.needs_clarification:
-        raise ValueError("Unclear product cannot be saved")
+    """Сохранить известные атрибуты продукта без обязательного ответа на уточнение.
+
+    Args:
+        product: Наблюдение с известным названием и необязательными количеством и датой.
+
+    Returns:
+        Команда добавления партии с неизвестными значениями, сохранёнными как None.
+
+    Raises:
+        ValueError: Название продукта не распознано.
+    """
+    if product.name is None:
+        raise ValueError("A product name is required")
     amount = product.quantity_per_package
     quantity = None
     unit = None

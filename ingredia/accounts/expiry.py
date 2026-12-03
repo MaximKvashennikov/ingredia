@@ -138,7 +138,7 @@ def estimate_name(
 
 
 def estimate_expiry(product: ProductObservation, reference_date: date) -> ExpiryEstimate | None:
-    """Оценить срок распознанного продукта, если ему не требуется уточнение.
+    """Оценить срок названного продукта независимо от необязательного уточнения.
 
     Args:
         product: Распознанный продукт с названием, явной датой и признаком уточнения.
@@ -146,8 +146,8 @@ def estimate_expiry(product: ProductObservation, reference_date: date) -> Expiry
 
     Returns:
         Справочная оценка срока. None возвращается при явной дате, отсутствии правила,
-        неизвестном названии или необходимости уточнить продукт.
+        либо неизвестном названии продукта.
     """
-    if product.expiry_date is not None or product.needs_clarification or product.name is None:
+    if product.expiry_date is not None or product.name is None:
         return None
     return estimate_name(product.name, reference_date)

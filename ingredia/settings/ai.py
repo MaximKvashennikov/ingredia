@@ -1,21 +1,69 @@
-"""Cloud provider selection and independently masked credentials."""
+"""Явный выбор облачного AI-провайдера и независимые секреты подключения."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
+
+
+def explicit_model(value: str) -> str:
+    """Отклонить автоматические роутеры вместо явного ID модели.
+
+    Args:
+        value: Проверенный по формату идентификатор vendor/model с необязательным :free.
+
+    Returns:
+        Явно выбранный ID модели без автоматической подмены.
+
+    Raises:
+        ValueError: Выбран встроенный роутер OpenRouter.
+    """
+    if value.startswith("openrouter/"):
+        raise ValueError("Select an explicit model, not an OpenRouter automatic route")
+    return value
+
+
+ModelId = Annotated[
+    str,
+    Field(min_length=3, max_length=200, pattern=r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?::free)?$"),
+    AfterValidator(explicit_model),
+]
 
 
 class ProviderCredentials(BaseModel):
-    """Credentials of one provider; inactive providers need no key."""
+    """Хранить отдельный ключ провайдера без требований к неактивным подключениям.
+
+    Attributes:
+        api_key: Секретный API-ключ; None допустим для невыбранного провайдера.
+    """
 
     model_config = ConfigDict(extra="forbid")
     api_key: SecretStr | None = None
 
 
+class OpenRouterSettings(ProviderCredentials):
+    """Задать модели портов с GPT-4.1 mini по умолчанию.
+
+    Attributes:
+        vision_model: Явный ID модели с поддержкой изображений и JSON mode.
+        text_model: Явный ID модели для текстового списка покупок.
+        recipe_model: Явный ID модели для подбора рецептов.
+    """
+
+    vision_model: ModelId = "openai/gpt-4.1-mini"
+    text_model: ModelId = "openai/gpt-4.1-mini"
+    recipe_model: ModelId = "openai/gpt-4.1-mini"
+
+
 class AISettings(BaseModel):
-    """Explicit provider selection without automatic or paid fallback."""
+    """Выбрать провайдера без автоматического fallback.
+
+    Attributes:
+        provider: Единственный провайдер AI-операций; по умолчанию OpenRouter.
+        groq: Независимый ключ Groq.
+        openrouter: Ключ и явные модели OpenRouter.
+    """
 
     model_config = ConfigDict(extra="forbid")
-    provider: Literal["zai", "groq"] = "zai"
+    provider: Literal["openrouter", "groq"] = "openrouter"
     groq: ProviderCredentials = Field(default_factory=ProviderCredentials)
-    zai: ProviderCredentials = Field(default_factory=ProviderCredentials)
+    openrouter: OpenRouterSettings = Field(default_factory=OpenRouterSettings)

@@ -18,9 +18,9 @@ from test_telegram import FakeRecognizer, photo_update
 
 from ingredia.accounts.models import BatchInput
 from ingredia.accounts.service import AccountService
+from ingredia.adapters.ai.factory import create_ai_adapters
 from ingredia.adapters.telegram import create_dispatcher
 from ingredia.adapters.telegram.purchases import PurchaseHandlers
-from ingredia.providers import create_recognizers
 from ingredia.recognition.models import PhotoRecognition
 from ingredia.recognition.service import PhotoTrial
 from ingredia.storage.models import Batch
@@ -66,7 +66,7 @@ def receipt_observations():
     )
 
 
-@pytest.mark.parametrize("provider", ["groq", "zai"])
+@pytest.mark.parametrize("provider", ["groq", "openrouter"])
 def test_receipt_photo_preview_save_and_no_duplicate_requests(provider, jpeg):
     """Both providers use receipt instructions; validated counts reach stock only after confirmation."""
 
@@ -99,15 +99,15 @@ def test_receipt_photo_preview_save_and_no_duplicate_requests(provider, jpeg):
             session = Session(jpeg)
             bot = Bot("123456:TEST", session=session)
             async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-                ports = create_recognizers(
-                    settings(provider, **{provider: SecretStr("fake-key")}), client
+                ports = create_ai_adapters(
+                    settings(provider, **{provider: SecretStr("fake-key")}).ai, client
                 )
                 dispatcher = create_dispatcher(PhotoTrial(ports.photo, None, 0), accounts)
                 await dispatcher.feed_update(bot, photo_update())
                 assert await accounts.inventory(1) == []
                 messages = [method for method in session.methods if isinstance(method, SendMessage)]
                 assert any("0.743 кг" in method.text for method in messages)
-                assert any("по оценке" in method.text for method in messages)
+                assert any("Примерно до" in method.text for method in messages)
                 token = messages[-1].reply_markup.inline_keyboard[0][0].callback_data
                 await dispatcher.feed_update(bot, callback(1, token))
                 rows = {row.name: row for row in await accounts.inventory(1)}

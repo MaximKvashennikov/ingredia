@@ -24,16 +24,30 @@ class RecipeHandlers:
         """Inject an optional recipe service for legacy recognition-only runs."""
         self.service = service
 
-    async def generate(self, actor: int, event_id: int, bot: Bot) -> None:
-        """Generate on explicit request; never spend quota while merely listing stock."""
+    async def generate(
+        self, actor: int, event_id: int, bot: Bot, previous_id: str | None = None
+    ) -> None:
+        """Показать новую подборку либо продолжение по явному запросу.
+
+        Args:
+            actor: Доверенный Telegram ID пользователя.
+            event_id: Ключ события для защиты от повторов.
+            bot: Клиент Telegram для отправки карточек и кнопки продолжения.
+            previous_id: Рецепт предыдущей подборки или None для нового поиска.
+        """
         if self.service is None:
             await bot.send_message(actor, "Подбор рецептов не подключён.")
             return
         await bot.send_message(actor, "🍳 Подбираю блюда по вашему холодильнику…")
         try:
-            views = await self.service.generate(actor, event_id)
+            views = await self.service.generate(actor, event_id, previous_id=previous_id)
         except AccessDenied:
-            await bot.send_message(actor, "Доступ к аккаунту заблокирован.")
+            await bot.send_message(
+                actor,
+                "Подборка устарела или недоступна. Начните новый подбор."
+                if previous_id
+                else "Доступ к аккаунту заблокирован.",
+            )
             return
         except RecognitionFailure as error:
             logger.warning("Recipe generation failed: category=%s", error.code.value)
@@ -55,16 +69,40 @@ class RecipeHandlers:
                 reply_markup=recipe_buttons(view),
             )
 
+        await bot.send_message(
+            actor,
+            "Показать ещё варианты?",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text="🔄 Другие рецепты", callback_data=f"recipes:more:{views[-1].id}"
+                        )
+                    ]
+                ]
+            ),
+        )
+
     async def message_generate(self, message: Message, bot: Bot) -> None:
         """Start suggestions from the main menu using a verified private sender."""
         if message.from_user:
             await self.generate(message.from_user.id, message.message_id, bot)
 
     async def callback_generate(self, callback: CallbackQuery, bot: Bot) -> None:
-        """Acknowledge a button before a slow AI request and deduplicate its event identity."""
+        """Обработать начало или продолжение подбора с уникальным ключом нажатия.
+
+        Args:
+            callback: Нажатие «Что приготовить» либо «Другие рецепты».
+            bot: Клиент Telegram для отправки новой подборки.
+        """
         await callback.answer()
         digest = blake2b(callback.id.encode(), digest_size=8).digest()
-        await self.generate(callback.from_user.id, -int.from_bytes(digest, "big"), bot)
+        previous_id = (
+            (callback.data or "").removeprefix("recipes:more:")
+            if (callback.data or "").startswith("recipes:more:")
+            else None
+        )
+        await self.generate(callback.from_user.id, -int.from_bytes(digest, "big"), bot, previous_id)
 
     async def card(self, callback: CallbackQuery, bot: Bot) -> None:
         """Open or change an own favorite; stale and foreign IDs reveal no content."""
@@ -145,7 +183,9 @@ def recipes_router(service: RecipeService | None) -> Router:
         handlers.message_generate, F.text.in_({Menu.RECIPES, "Что приготовить"})
     )
     router.message.register(handlers.message_favorites, F.text.in_({Menu.FAVORITES, "Избранное"}))
-    router.callback_query.register(handlers.callback_generate, F.data == "recipes:new")
+    router.callback_query.register(
+        handlers.callback_generate, (F.data == "recipes:new") | F.data.startswith("recipes:more:")
+    )
     router.callback_query.register(handlers.callback_favorites, F.data.startswith("favorites:"))
     router.callback_query.register(
         handlers.card,

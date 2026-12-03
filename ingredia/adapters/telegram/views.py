@@ -101,10 +101,13 @@ def candidate_card(
             f"Примерно до {estimate.expiry:%d.%m.%Y} ({estimate.days} дн.)"
             f"\n   {escape(estimate.conditions)}"
         )
+    unresolved = "\n   🔎 Продукт не определён — не будет добавлен." if item.name is None else ""
     question = (
-        f"\n   ❓ {escape(item.clarification_question or '')}" if item.needs_clarification else ""
+        f"\n   ℹ️ Можно уточнить: {escape(item.clarification_question or '')}"
+        if item.needs_clarification
+        else ""
     )
     return (
         f"{index}. <b>{escape(item.name or item.visual_description)}</b>\n"
-        f"   📦 {quantity}\n   📅 {expiry}{question}"
+        f"   📦 {quantity}\n   📅 {expiry}{unresolved}{question}"
     )

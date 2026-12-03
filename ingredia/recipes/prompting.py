@@ -17,14 +17,19 @@ def recipe_prompt(schema_in_response: bool = False) -> str:
     return Template(template).substitute(schema=schema)
 
 
-def stock_context(stock: list[BatchView]) -> str:
-    """Send only necessary grocery attributes, with no account or Telegram identifiers."""
-    return json.dumps(
-        [
-            row.model_dump(
-                mode="json", include={"name", "quantity", "unit", "expiry", "expiry_source"}
-            )
-            for row in stock
-        ],
-        ensure_ascii=False,
-    )
+def stock_context(stock: list[BatchView], excluded_titles: tuple[str, ...] = ()) -> str:
+    """Сериализовать продукты и уже показанные блюда без идентификаторов пользователя.
+
+    Args:
+        stock: Доступные запасы для подбора.
+        excluded_titles: Названия ранее показанных блюд для исключения повторов.
+
+    Returns:
+        JSON-контекст продуктов с необязательным списком исключений.
+    """
+    items = [
+        row.model_dump(mode="json", include={"name", "quantity", "unit", "expiry", "expiry_source"})
+        for row in stock
+    ]
+    payload = {"stock": items, "excluded_titles": excluded_titles} if excluded_titles else items
+    return json.dumps(payload, ensure_ascii=False)

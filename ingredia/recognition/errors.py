@@ -19,6 +19,7 @@ class FailureCode(StrEnum):
     QUOTA = "quota"
     INVALID_RESPONSE = "invalid_response"
     MODEL_UNAVAILABLE = "model_unavailable"
+    NO_NEW_RECIPES = "no_new_recipes"
 
 
 class RecognitionFailure(Exception):

@@ -13,10 +13,10 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ingredia.accounts.retention import StockRetention
+from ingredia.adapters.ai.factory import create_ai_adapters
 from ingredia.adapters.telegram import create_dispatcher
 from ingredia.adapters.telegram_admin.router import create_admin_dispatcher
 from ingredia.logging_config import get_logger
-from ingredia.providers import create_recognizers
 from ingredia.recipes.service import RecipeService
 from ingredia.recognition.policy import TrialAdmission
 from ingredia.recognition.service import PhotoTrial
@@ -70,7 +70,7 @@ async def run_photo_trial(config: Settings) -> AsyncIterator[TrialRuntime]:
         client = await resources.enter_async_context(
             httpx.AsyncClient(follow_redirects=False, trust_env=False)
         )
-        adapters = create_recognizers(config, client)
+        adapters = create_ai_adapters(config.ai, client)
         bot = Bot(
             token=config.telegram.user.token.get_secret_value(),
             session=AiohttpSession(timeout=40),

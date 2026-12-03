@@ -1,4 +1,4 @@
-"""Compact recipe cards with honest AI attribution and ingredient availability."""
+"""Компактные карточки рецептов с названием модели и доступностью ингредиентов."""
 
 from html import escape
 
@@ -8,13 +8,36 @@ from ingredia.adapters.telegram.views import unit_label
 from ingredia.recipes.models import Availability, RecipeView
 
 
+def model_name(source: str) -> str:
+    """Извлечь название модели из текущего или сохранённого источника рецепта.
+
+    Args:
+        source: Сохранённая атрибуция с провайдером и ID модели либо сам ID модели.
+
+    Returns:
+        Название модели без провайдера; при отсутствии модели — нейтральная подпись.
+    """
+    model = source.rsplit("/", 1)[-1].strip()
+    if not model or model.startswith("AI · "):
+        return "Модель не указана"
+    names = {"gpt-4.1-mini": "GPT-4.1 mini", "qwen3.8-27b": "Qwen3.8 27B"}
+    return names.get(model, model)
+
+
 def recipe_card(view: RecipeView) -> str:
-    """Group ingredients by computed status and show a bounded sequence of steps."""
+    """Сформировать рецепт с названием модели и проверенной доступностью продуктов.
+
+    Args:
+        view: Собственный сохранённый рецепт с рассчитанными статусами ингредиентов.
+
+    Returns:
+        HTML-карточка с моделью, ингредиентами и шагами приготовления.
+    """
     recipe = view.snapshot.proposal
     lines = [
         f"🍳 <b>{escape(recipe.title)}</b>",
         f"👥 Порций: {recipe.servings} · ⏱ {recipe.minutes} мин.",
-        f"<i>{escape(view.snapshot.source)}</i>",
+        f"<i>{escape(model_name(view.snapshot.source))}</i>",
     ]
     headings = {
         Availability.AVAILABLE: "✅ Есть по учёту",
@@ -44,7 +67,14 @@ def recipe_card(view: RecipeView) -> str:
 
 
 def recipe_buttons(view: RecipeView) -> InlineKeyboardMarkup:
-    """Use explicit desired favorite state so repeated callbacks remain idempotent."""
+    """Сформировать кнопки избранного и возврата в холодильник.
+
+    Args:
+        view: Рецепт с идентификатором и текущим состоянием избранного.
+
+    Returns:
+        Клавиатура с явным действием сохранения или удаления из избранного.
+    """
     action = "unsave" if view.favorite else "save"
     label = "⭐ В избранном · убрать" if view.favorite else "🤍 Сохранить рецепт"
     return InlineKeyboardMarkup(

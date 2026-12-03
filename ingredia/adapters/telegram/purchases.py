@@ -74,7 +74,12 @@ class PurchaseHandlers:
             )
 
     async def present(self, message: Message, result: PhotoRecognition) -> None:
-        """Show bounded cards and confirmation only for an unambiguous candidate list."""
+        """Показать известные данные и разрешить сохранение названных продуктов.
+
+        Args:
+            message: Личное сообщение владельца предварительного списка.
+            result: Распознанные продукты; уточнения не блокируют известные названия.
+        """
         if message.from_user is None:
             return
         logger.info(
@@ -109,11 +114,10 @@ class PurchaseHandlers:
             "🛒 <b>Проверьте покупки</b>\n\nПока ничего не добавлено.", parse_mode="HTML"
         )
         result = preview.result
-        has_estimates = any(preview.estimates)
-        if has_estimates:
+        if any(preview.estimates):
             await message.answer(
-                "📅 Даты «по оценке» рассчитаны от сегодняшней покупки при условиях в карточках. "
-                "Это ориентир, не срок с упаковки. Если условия другие, добавьте без оценок."
+                "📅 Примерные сроки рассчитаны автоматически от сегодняшнего дня. "
+                "Это ориентир, а не дата с упаковки. Условия хранения указаны в карточках."
             )
         for offset in range(0, len(result.products), 4):
             cards = [
@@ -127,38 +131,48 @@ class PurchaseHandlers:
             await message.answer("\n\n".join(cards), parse_mode="HTML")
         for warning in result.warnings:
             await message.answer("ℹ️ " + warning, parse_mode=None)
+        named_count = sum(item.name is not None for item in result.products)
+        ready = named_count > 0
+        unnamed_count = len(result.products) - named_count
+        if unnamed_count:
+            await message.answer(
+                f"Без названия: {unnamed_count} поз. — они не будут добавлены. "
+                f"Остальные продукты можно сохранить: {named_count} поз."
+                if ready
+                else "Не удалось определить названия продуктов. Пришлите другое фото или список текстом."
+            )
         buttons = []
-        if not any(item.needs_clarification for item in result.products):
+        if ready:
             buttons.append(
-                InlineKeyboardButton(
-                    text="✅ Добавить в холодильник", callback_data=f"buy:{preview.id}"
-                )
+                InlineKeyboardButton(text="✅ Добавить", callback_data=f"buy:{preview.id}")
             )
         buttons.append(InlineKeyboardButton(text="❌ Отмена", callback_data=f"drop:{preview.id}"))
-        ready = not any(item.needs_clarification for item in result.products)
-        if ready and has_estimates:
-            buttons.append(
-                InlineKeyboardButton(
-                    text="📅 Добавить без оценочных дат",
-                    callback_data=f"plain:{preview.id}",
-                )
-            )
         await message.answer(
             "Всё верно? Подтвердите добавление.\nЧтобы исправить список, напишите его целиком новым сообщением."
             if ready
-            else "Нужно уточнение. Напишите полный список с исправлениями — я покажу новый вариант.",
+            else "Сейчас нечего добавить. Можно отменить или прислать другое фото.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button] for button in buttons]),
         )
 
     async def decide(self, callback: CallbackQuery, bot: Bot) -> None:
-        """Recheck ownership and status on every callback; never save a preview twice."""
+        """Подтвердить или отменить покупку с автоматическим расчётом сроков.
+
+        Args:
+            callback: Нажатие подтверждения, отмены либо прежней кнопки без расчёта.
+            bot: Клиент Telegram для отправки результата пользователю.
+        """
         action, _, identifier = (callback.data or "").partition(":")
+        if action == "plain":
+            await callback.answer(
+                "Сроки теперь рассчитываются автоматически. Нажмите «Добавить».",
+                show_alert=True,
+            )
+            return
         try:
             count = await self.service.decide_purchase(
                 callback.from_user.id,
                 identifier,
-                action in {"buy", "plain"},
-                use_estimates=action != "plain",
+                action == "buy",
             )
         except (AccessDenied, Conflict):
             await callback.answer("Список недоступен или уже обработан.", show_alert=True)

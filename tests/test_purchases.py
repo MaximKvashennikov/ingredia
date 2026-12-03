@@ -13,9 +13,9 @@ from test_navigation import Session, callback, update
 from test_telegram import FakeRecognizer, photo_update
 
 from ingredia.accounts.models import AccessDenied, Conflict
+from ingredia.adapters.ai.groq import GroqRecognizer
 from ingredia.adapters.telegram import create_dispatcher
 from ingredia.adapters.telegram.menu import keyboard
-from ingredia.adapters.zai.text_recognizer import ZaiTextRecognizer
 from ingredia.recognition.service import PhotoTrial
 
 
@@ -111,8 +111,12 @@ def test_purchase_atomic_access_and_restart(recognition, postgres):
     asyncio.run(run())
 
 
-def test_unclear_purchase_cannot_be_saved(recognition):
-    """A missing name and clarification question never become a guessed stock row."""
+def test_unnamed_purchase_cannot_be_saved(recognition):
+    """Не сохранять полностью нераспознанный продукт под выдуманным названием.
+
+    Args:
+        recognition: Подготовленный результат распознавания.
+    """
     unclear = recognition.model_copy(deep=True)
     unclear.products[0].name = None
     unclear.products[0].needs_clarification = True
@@ -137,7 +141,7 @@ def test_free_text_uses_selected_free_model(recognition):
             import json
 
             payload = json.loads(request.content)
-            assert payload["model"] == "glm-4.7-flash"
+            assert payload["model"] == "qwen/qwen3.8-27b"
             assert payload["messages"][1]["content"] == "Купил два литра молока"
             assert "tools" not in payload
             return httpx.Response(
@@ -153,7 +157,7 @@ def test_free_text_uses_selected_free_model(recognition):
             )
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            recognizer = ZaiTextRecognizer(client, SecretStr("fake-key"))
+            recognizer = GroqRecognizer(client, SecretStr("fake-key"))
             assert await recognizer.recognize_text("Купил два литра молока") == recognition
 
     asyncio.run(run())
@@ -165,3 +169,144 @@ def test_menu_has_icons_with_text_labels():
     assert "🛒 Добавить покупки" in labels
     assert "🧊 Мой холодильник" in labels
     assert all(len(label.split()) >= 2 for label in labels)
+
+
+def test_single_add_button_and_obsolete_plain_callback(jpeg, recognition):
+    """Показать одно подтверждение добавления и безопасно обработать прежнюю кнопку.
+
+    Args:
+        jpeg: Синтетическая фотография для fake Telegram.
+        recognition: Подготовленный результат распознавания молока.
+    """
+    from aiogram.methods import AnswerCallbackQuery
+
+    async def run():
+        async with database() as (accounts, _):
+            await accounts.register(1, "Owner")
+            session = Session(jpeg)
+            bot = Bot("123456:TEST", session=session)
+            dispatcher = create_dispatcher(
+                PhotoTrial(FakeRecognizer(recognition), None, 0), accounts
+            )
+            try:
+                await dispatcher.feed_update(bot, photo_update())
+                confirmation = [
+                    method for method in session.methods if isinstance(method, SendMessage)
+                ][-1]
+                buttons = [
+                    button for row in confirmation.reply_markup.inline_keyboard for button in row
+                ]
+                assert [button.text for button in buttons] == ["✅ Добавить", "❌ Отмена"]
+                buy = buttons[0].callback_data
+                assert buy.startswith("buy:")
+                assert not any(
+                    (button.callback_data or "").startswith("plain:") for button in buttons
+                )
+                await dispatcher.feed_update(bot, callback(1, buy.replace("buy:", "plain:", 1)))
+                assert isinstance(session.methods[-1], AnswerCallbackQuery)
+                assert "Нажмите «Добавить»" in session.methods[-1].text
+                assert await accounts.inventory(1) == []
+                await dispatcher.feed_update(bot, callback(1, buy, 101))
+                rows = await accounts.inventory(1)
+                assert len(rows) == 1 and rows[0].expiry_source == "estimated"
+                assert rows[0].expiry is not None
+            finally:
+                await bot.session.close()
+
+    asyncio.run(run())
+
+
+def test_optional_question_does_not_block_named_product(jpeg, recognition):
+    """Разрешить сохранить название и неизвестное количество без ответа на вопрос.
+
+    Args:
+        jpeg: Синтетическая фотография для fake Telegram.
+        recognition: Подготовленный результат распознавания молока.
+    """
+    unclear = recognition.model_copy(deep=True)
+    product = unclear.products[0]
+    product.package_count = None
+    product.quantity_per_package = None
+    product.needs_clarification = True
+    product.clarification_question = "Какой объём упаковки?"
+    unknown = recognition.products[0].model_copy(
+        update={
+            "name": None,
+            "needs_clarification": True,
+            "clarification_question": "Что в упаковке?",
+        }
+    )
+    unclear.products.insert(0, unknown)
+
+    async def run():
+        async with database() as (accounts, _):
+            await accounts.register(1, "Owner")
+            session = Session(jpeg)
+            bot = Bot("123456:TEST", session=session)
+            dispatcher = create_dispatcher(PhotoTrial(FakeRecognizer(unclear), None, 0), accounts)
+            try:
+                await dispatcher.feed_update(bot, photo_update())
+                messages = [method for method in session.methods if isinstance(method, SendMessage)]
+                assert any("Примерно до" in method.text for method in messages)
+                assert any("Можно уточнить" in method.text for method in messages)
+                assert any(
+                    "Продукт не определён — не будет добавлен" in method.text for method in messages
+                )
+                assert any("Без названия: 1 поз." in method.text for method in messages)
+                assert not any("Нужно уточнение" in method.text for method in messages)
+                button = messages[-1].reply_markup.inline_keyboard[0][0]
+                assert button.text == "✅ Добавить"
+                await dispatcher.feed_update(bot, callback(1, button.callback_data))
+                rows = await accounts.inventory(1)
+                assert len(rows) == 1 and rows[0].name == "Молоко"
+                assert rows[0].quantity is None and rows[0].unit is None
+                assert rows[0].expiry_source == "estimated" and rows[0].expiry is not None
+            finally:
+                await bot.session.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("postgres", [False, True])
+def test_partial_purchase_keeps_original_estimate_indices(recognition, postgres):
+    """Пропустить неназванную позицию, сохранив исходную оценку следующей партии.
+
+    Args:
+        recognition: Подготовленные наблюдения продуктов.
+        postgres: Использовать изолированную схему PostgreSQL вместо SQLite.
+    """
+    from datetime import timedelta
+
+    from ingredia.accounts.service import AccountService
+    from ingredia.clock import current_date
+
+    if postgres and not os.getenv("TEST_DATABASE_URL"):
+        pytest.skip("PostgreSQL not configured")
+    url = os.environ["TEST_DATABASE_URL"] if postgres else "sqlite+aiosqlite:///:memory:"
+    unknown = recognition.products[0].model_copy(
+        update={
+            "name": None,
+            "needs_clarification": True,
+            "clarification_question": "Что в упаковке?",
+        }
+    )
+    known = recognition.products[0].model_copy(
+        update={"needs_clarification": True, "clarification_question": "Уточните марку при желании"}
+    )
+    result = recognition.model_copy(update={"products": [unknown, known]})
+
+    async def run():
+        async with database(url) as (accounts, sessions):
+            await accounts.register(1, "Owner")
+            before = AccountService(
+                sessions, frozenset(), today=lambda: current_date() - timedelta(days=2)
+            )
+            draft = await before.preview_purchase(1, "mixed", result)
+            assert draft.estimates[0] is None
+            expected = draft.estimates[1].expiry
+            assert await accounts.decide_purchase(1, str(draft.id), True) == 1
+            rows = await accounts.inventory(1)
+            assert len(rows) == 1 and rows[0].name == "Молоко"
+            assert rows[0].expiry == expected
+
+    asyncio.run(run())

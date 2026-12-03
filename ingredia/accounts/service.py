@@ -281,23 +281,21 @@ class AccountService:
             await session.flush()
             return PurchasePreview(id=UUID(row.id), **contents.model_dump())
 
-    async def decide_purchase(
-        self, actor: int, draft_id: str, accept: bool, use_estimates: bool = True
-    ) -> int:
+    async def decide_purchase(self, actor: int, draft_id: str, accept: bool) -> int:
         """Подтвердить или отменить собственный список покупок атомарно и однократно.
 
         Args:
             actor: Доверенный Telegram ID владельца списка.
             draft_id: ID сохранённого предварительного списка покупок.
-            accept: True для сохранения партий; False для отмены списка.
-            use_estimates: Применять справочные оценки к продуктам без явного срока.
+            accept: True для сохранения названных продуктов; False для отмены списка.
 
         Returns:
-            Количество добавленных партий или 0 при отмене.
+            Количество добавленных названных партий или 0 при отмене.
+            Позиции без названия пропускаются, остальные сохраняются с известными атрибутами.
 
         Raises:
             AccessDenied: Аккаунт недоступен или список не принадлежит пользователю.
-            Conflict: Список устарел, уже обработан либо требует уточнения.
+            Conflict: Список устарел, уже обработан либо не содержит распознанных названий.
         """
         async with self._sessions.begin() as session:
             owner = await active_account(session, actor)
@@ -319,20 +317,21 @@ class AccountService:
                 return 0
             contents = load_contents(row.payload)
             result = contents.result
-            if not result.products or any(item.needs_clarification for item in result.products):
+            named = [
+                (index, item) for index, item in enumerate(result.products) if item.name is not None
+            ]
+            if not named:
                 raise Conflict
-            commands = [to_stock(item) for item in result.products]
-            for index, command in enumerate(commands):
-                estimate = (
-                    contents.estimates[index]
-                    if use_estimates and index < len(contents.estimates)
-                    else None
-                )
-                if estimate is not None and estimate.stock_source == "review":
+            for index, item in named:
+                command = to_stock(item)
+                estimate = contents.estimates[index] if index < len(contents.estimates) else None
+                if command.expiry is not None or (
+                    estimate is not None and estimate.stock_source == "review"
+                ):
                     estimate = None
-                if use_estimates and command.expiry is None and estimate is None:
+                if command.expiry is None and estimate is None:
                     estimate = estimate_name(command.name, self._today())
-                source = "unavailable" if use_estimates else "declined"
+                source = "unavailable"
                 if estimate is not None:
                     source = estimate.stock_source
                 if command.expiry is not None:
@@ -352,7 +351,7 @@ class AccountService:
                 )
             row.status = "saved"
             row.payload = {}
-            return len(commands)
+            return len(named)
 
     async def stock_item(self, actor: int, identifier: str) -> BatchView:
         """Commit own expiry cleanup before rejecting a stale or foreign card."""

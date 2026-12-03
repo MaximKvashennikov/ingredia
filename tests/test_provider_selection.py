@@ -7,13 +7,13 @@ import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from ingredia.adapters.chat_completions.client import MAX_RESPONSE_BYTES
-from ingredia.providers import create_recognizers
+from ingredia.adapters.ai.chat_completions.client import MAX_RESPONSE_BYTES
+from ingredia.adapters.ai.factory import create_ai_adapters
 from ingredia.recognition.errors import RecognitionFailure
 from ingredia.recognition.media import prepare_photo
 from ingredia.runtime import run_photo_trial
 from ingredia.settings import Settings
-from ingredia.settings.ai import AISettings, ProviderCredentials
+from ingredia.settings.ai import AISettings
 from ingredia.settings.telegram import TelegramSettings, UserBotSettings
 
 
@@ -29,12 +29,12 @@ def settings(provider, **credentials):
         ),
         ai=AISettings(
             provider=provider,
-            **{name: ProviderCredentials(api_key=key) for name, key in credentials.items()},
+            **{name: {"api_key": key} for name, key in credentials.items()},
         ),
     )
 
 
-@pytest.mark.parametrize("provider", ["zai", "groq"])
+@pytest.mark.parametrize("provider", ["openrouter", "groq"])
 def test_both_providers_implement_photo_and_text_ports(provider, jpeg, recognition):
     """Switch provider without changing the application result or requiring an inactive key."""
 
@@ -59,10 +59,10 @@ def test_both_providers_implement_photo_and_text_ports(provider, jpeg, recogniti
                     assert "schema" in schema and "schema_value" not in schema
                     assert schema["schema"]["additionalProperties"] is False
             else:
-                assert str(request.url) == "https://api.z.ai/api/paas/v4/chat/completions"
-                assert payload["model"] in {"glm-4.6v-flash", "glm-4.7-flash"}
-                assert payload["thinking"] == {"type": "disabled"}
-                assert "response_format" not in payload
+                assert str(request.url) == "https://openrouter.ai/api/v1/chat/completions"
+                assert payload["model"] == "openai/gpt-4.1-mini"
+                assert payload["response_format"] == {"type": "json_object"}
+                assert payload["provider"]["allow_fallbacks"] is False
             return httpx.Response(
                 200,
                 json={
@@ -75,10 +75,10 @@ def test_both_providers_implement_photo_and_text_ports(provider, jpeg, recogniti
                 },
             )
 
-        key = "groq" if provider == "groq" else "zai"
+        key = provider
         config = settings(provider, **{key: SecretStr("synthetic-selected-key")})
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-            ports = create_recognizers(config, client)
+            ports = create_ai_adapters(config.ai, client)
             assert await ports.photo.recognize(prepare_photo(jpeg)) == recognition
             assert await ports.text.recognize_text("Купил два литра молока") == recognition
         photo = json.loads(calls[0].content)
@@ -90,26 +90,31 @@ def test_both_providers_implement_photo_and_text_ports(provider, jpeg, recogniti
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("provider", ["groq", "zai"])
+@pytest.mark.parametrize("provider", ["groq", "openrouter"])
 @pytest.mark.parametrize("empty", [None, ""])
 def test_selected_provider_requires_its_own_key(provider, empty):
     """A missing key fails configuration instead of silently selecting the other adapter."""
 
     async def run():
-        keys = {"groq": SecretStr("other"), "zai": SecretStr("other")}
-        selected = "groq" if provider == "groq" else "zai"
+        keys = {"groq": SecretStr("other"), "openrouter": SecretStr("other")}
+        selected = provider
         keys[selected] = None if empty is None else SecretStr(empty)
         async with httpx.AsyncClient() as client:
             with pytest.raises(RuntimeError, match=selected.upper()):
-                create_recognizers(settings(provider, **keys), client)
+                create_ai_adapters(settings(provider, **keys).ai, client)
 
     asyncio.run(run())
 
 
-def test_unknown_provider_is_rejected():
-    """A typo cannot select an unexpected provider or endpoint."""
+@pytest.mark.parametrize("provider", ["unknown", "zai"])
+def test_unknown_provider_is_rejected(provider):
+    """Отклонить неизвестного или удалённого провайдера.
+
+    Args:
+        provider: Неизвестный либо удалённый идентификатор провайдера.
+    """
     with pytest.raises(ValidationError):
-        settings("unknown")
+        settings(provider)
 
 
 @pytest.mark.parametrize(
@@ -125,7 +130,7 @@ def test_unknown_provider_is_rejected():
         (500, "unavailable"),
     ],
 )
-def test_groq_errors_never_leak_or_trigger_glm_fallback(status, category):
+def test_groq_errors_never_leak_or_trigger_other_provider(status, category):
     """Provider errors are safe and generate exactly one request to the selected endpoint."""
 
     async def run():
@@ -144,12 +149,10 @@ def test_groq_errors_never_leak_or_trigger_glm_fallback(status, category):
             )
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-            ports = create_recognizers(
+            ports = create_ai_adapters(
                 settings(
-                    "groq",
-                    groq=SecretStr("synthetic-key"),
-                    zai=SecretStr("inactive-key"),
-                ),
+                    "groq", groq=SecretStr("synthetic-key"), openrouter=SecretStr("inactive-key")
+                ).ai,
                 client,
             )
             with pytest.raises(RecognitionFailure) as error:
@@ -199,7 +202,7 @@ def test_groq_output_is_validated_locally(response):
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(lambda request: response)
         ) as client:
-            ports = create_recognizers(settings("groq", groq=SecretStr("synthetic")), client)
+            ports = create_ai_adapters(settings("groq", groq=SecretStr("synthetic")).ai, client)
             with pytest.raises(RecognitionFailure, match="invalid_response"):
                 await ports.text.recognize_text("Молоко")
 
@@ -219,7 +222,7 @@ def test_groq_redirect_cannot_forward_credentials():
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(handle), follow_redirects=True
         ) as client:
-            ports = create_recognizers(settings("groq", groq=SecretStr("synthetic")), client)
+            ports = create_ai_adapters(settings("groq", groq=SecretStr("synthetic")).ai, client)
             with pytest.raises(RecognitionFailure):
                 await ports.text.recognize_text("Молоко")
         assert len(calls) == 1
@@ -228,14 +231,14 @@ def test_groq_redirect_cannot_forward_credentials():
 
 
 def test_groq_transport_timeout_has_no_fallback():
-    """A network timeout becomes a safe failure without invoking GLM."""
+    """A network timeout becomes a safe failure without invoking another provider."""
 
     async def run():
         def handle(request):
             raise httpx.ReadTimeout("private-url", request=request)
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-            ports = create_recognizers(settings("groq", groq=SecretStr("synthetic")), client)
+            ports = create_ai_adapters(settings("groq", groq=SecretStr("synthetic")).ai, client)
             with pytest.raises(RecognitionFailure, match="timeout"):
                 await ports.text.recognize_text("Молоко")
 
@@ -276,7 +279,7 @@ def test_vision_schema_rejection_is_logged_without_provider_payload(caplog, jpeg
             )
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
-            ports = create_recognizers(settings("groq", groq=SecretStr("fake-key")), client)
+            ports = create_ai_adapters(settings("groq", groq=SecretStr("fake-key")).ai, client)
             with pytest.raises(RecognitionFailure) as error:
                 await ports.photo.recognize(prepare_photo(jpeg))
         assert error.value.code == "invalid_response"
@@ -289,7 +292,7 @@ def test_vision_schema_rejection_is_logged_without_provider_payload(caplog, jpeg
 
 def test_unknown_provider_code_is_not_copied_to_logs(caplog):
     """A syntactically valid code still cannot smuggle private content into diagnostics."""
-    from ingredia.adapters.groq.errors import provider_failure
+    from ingredia.adapters.ai.groq.errors import provider_failure
 
     provider_failure(400, b'{"error":{"code":"synthetic-private-key"}}')
     assert "synthetic-private-key" not in caplog.text and "code=other" in caplog.text
@@ -315,7 +318,7 @@ def test_json_mode_photo_still_rejects_invalid_domain_data(jpeg):
             )
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            ports = create_recognizers(settings("groq", groq=SecretStr("fake-key")), client)
+            ports = create_ai_adapters(settings("groq", groq=SecretStr("fake-key")).ai, client)
             with pytest.raises(RecognitionFailure) as error:
                 await ports.photo.recognize(prepare_photo(jpeg))
         assert error.value.code == "invalid_response"

@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from ingredia.adapters.groq import GroqRecognizer
+from ingredia.adapters.ai.groq import GroqRecognizer
 from ingredia.recognition.media import prepare_photo
 from ingredia.settings import get_settings
 

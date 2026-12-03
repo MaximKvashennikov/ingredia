@@ -22,8 +22,8 @@ from ingredia.recognition.service import PhotoTrial
 
 
 @pytest.mark.parametrize("postgres", [False, True])
-def test_purchase_estimates_explicit_dates_and_opt_out(recognition, postgres):
-    """Сохранить справочные оценки отдельно от явных дат и поддержать отказ от оценки.
+def test_purchase_estimates_and_explicit_dates_are_saved_automatically(recognition, postgres):
+    """Сохранить автоматические оценки без замены явных дат.
 
     Args:
         recognition: Синтетический результат распознавания покупки.
@@ -61,10 +61,11 @@ def test_purchase_estimates_explicit_dates_and_opt_out(recognition, postgres):
             )
             assert labeled_stock.expiry == explicit.products[0].expiry_date
             assert labeled_stock.expiry_estimate is None
-            plain = await service.preview_purchase(1, "plain", recognition)
-            await service.decide_purchase(1, str(plain.id), True, use_estimates=False)
-            unknown = [row for row in await service.inventory(1) if row.expiry_source == "declined"]
-            assert len(unknown) == 1 and unknown[0].expiry is None
+            repeated_purchase = await service.preview_purchase(1, "next", recognition)
+            await service.decide_purchase(1, str(repeated_purchase.id), True)
+            rows = await service.inventory(1)
+            assert sum(row.expiry_source == "estimated" for row in rows) == 2
+            assert all(row.expiry is not None for row in rows)
 
     asyncio.run(run())
 

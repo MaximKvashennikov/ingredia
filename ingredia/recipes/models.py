@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ingredia.accounts.models import StockUnit
 
 Text = Annotated[str, Field(min_length=1, max_length=220)]
+MAX_RECIPE_HISTORY = 60
 
 
 class Ingredient(BaseModel):
@@ -49,10 +50,21 @@ class RecipeSuggestions(BaseModel):
 
 
 class RecipeSnapshot(BaseModel):
-    """Persisted content and honest attribution, without computed stock claims."""
+    """Сохранить рецепт и ограниченную историю продолжения подборки.
+
+    Attributes:
+        proposal: Предложение блюда без утверждений о наличии продуктов.
+        source: Внутренняя атрибуция модели, сохранившей рецепт.
+        seen_titles: Названия уже показанных блюд в этой цепочке.
+        continued: Предыдущее продолжение уже использовано и повторно не запускает AI.
+    """
 
     proposal: RecipeProposal
     source: str
+    seen_titles: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(
+        default_factory=list, max_length=MAX_RECIPE_HISTORY
+    )
+    continued: bool = False
 
 
 class Availability(StrEnum):

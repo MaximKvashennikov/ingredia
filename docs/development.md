@@ -2,7 +2,7 @@
 
 Реализована первая часть Telegram MVP с PostgreSQL и отдельным админ-ботом.
 [Запуск и текущие ограничения](telegram-foundation.md).
-Сохранена фото-проба распознавания через GLM без записи результата в БД.
+Историческое описание фото-пробы без записи результата в БД сохранено отдельно.
 [Запуск и ограничения](photo-trial.md). Полный MVP ещё не реализован; интерфейсы планируются только
 в Telegram.
 
@@ -15,12 +15,14 @@ uv sync --locked
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-В локальном `.env` задайте TELEGRAM__USER__TOKEN, TELEGRAM__USER__USERNAME и AI__ZAI__API_KEY.
+В локальном .env задайте TELEGRAM__USER__TOKEN, TELEGRAM__USER__USERNAME
+и AI__OPENROUTER__API_KEY. По умолчанию используется OpenRouter; модели заданы в .env.example.
 Файл исключён из Git; переменные окружения имеют приоритет.
 
 Настройки доступны через `from ingredia.settings import get_settings`.
-Токен Telegram и ключ Z.ai используют `SecretStr` и маскируются при выводе настроек.
-Обязателен ключ выбранного AI-провайдера: AI__GROQ__API_KEY для groq или AI__ZAI__API_KEY для zai.
+Токен Telegram и ключи AI-провайдеров используют SecretStr и маскируются в настройках.
+Обязателен AI__OPENROUTER__API_KEY, по умолчанию модели — GPT-4.1 mini.
+Для явного выбора Groq используется AI__GROQ__API_KEY. См. ai-providers.md.
 
 Настройки будущего админ-бота: TELEGRAM__ADMIN__TOKEN (SecretStr),
 TELEGRAM__ADMIN__USERNAME и TELEGRAM__ADMIN__USER_IDS (JSON-массив числовых ID).
@@ -79,7 +81,7 @@ npm exec --yes --package=@fission-ai/openspec -- openspec validate --all --stric
 
 ## Провайдер распознавания
 
-[Переключение GLM и Qwen](ai-providers.md): AI__PROVIDER, отдельные ключи и текущий статус.
+[Переключение AI-провайдеров](ai-providers.md): AI__PROVIDER, отдельные ключи и текущий статус.
 
 ## Вложенные настройки
 

@@ -39,6 +39,7 @@ class ErrorText(StrEnum):
     CREDENTIALS = "Сервис распознавания отклонил доступ. Нужно проверить ключ и права аккаунта."
     QUOTA = "Сервис распознавания ограничил запросы или исчерпана квота. Платного переключения нет."
     INVALID_RESPONSE = "Не удалось получить корректный список продуктов. Данные не сохранены."
+    NO_NEW_RECIPES = "Новых вариантов пока нет. Можно начать подбор заново через «Что приготовить»."
     MODEL_UNAVAILABLE = (
         "Сервис распознавания отклонил запрос к выбранной модели. Нужно проверить её доступность."
     )
@@ -57,7 +58,7 @@ class FailureReply(BaseModel):
 
     def render(self) -> str:
         """Render an error without provider bodies, URLs or secret values."""
-        suffix = f" Код Z.ai: {self.provider_code}." if self.provider_code else ""
+        suffix = f" Код провайдера: {self.provider_code}." if self.provider_code else ""
         return self.message.value + suffix
 
 
@@ -99,7 +100,7 @@ class RecognitionReply(BaseModel):
             json_text=result.model_dump_json(indent=2),
             caption=(
                 f"Продуктов: {len(result.products)}. Требуют уточнения: {unclear}.\n"
-                "GLM-4.6V-Flash · результат проверен по Pydantic-схеме.\n"
+                "Результат проверен по Pydantic-схеме.\n"
                 "Это наблюдения модели, а не подтверждение свежести. В БД ничего не записано."
             ),
         )
