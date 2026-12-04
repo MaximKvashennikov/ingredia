@@ -379,9 +379,14 @@
       "сгущенное молоко",
       "сгущенка"
     ],
-    "days": 4,
-    "conditions": "Сгущённое молоко после вскрытия, холодильник ≤4 °C",
-    "source": "https://food.unl.edu/free-resource/food-storage/"
+    "days": 365,
+    "conditions": "Сгущённое молоко в закрытой заводской банке, сухое прохладное место; маркировка приоритетна",
+    "source": "https://food.unl.edu/free-resource/food-storage/",
+    "opened": {
+      "days": 4,
+      "conditions": "Сгущённое молоко после вскрытия, холодильник ≤4 °C",
+      "source": "https://food.unl.edu/free-resource/food-storage/"
+    }
   },
   {
     "id": "cottage-cheese",
@@ -389,9 +394,14 @@
       "творог",
       "рикотта"
     ],
-    "days": 7,
-    "conditions": "Творожный продукт после вскрытия, холодильник ≤4 °C",
-    "source": "https://food.unl.edu/free-resource/food-storage/"
+    "days": 14,
+    "conditions": "Творог или рикотта в закрытой заводской упаковке, холодильник ≤4 °C; маркировка приоритетна",
+    "source": "https://food.unl.edu/free-resource/food-storage/",
+    "opened": {
+      "days": 7,
+      "conditions": "Творог или рикотта после вскрытия, холодильник ≤4 °C",
+      "source": "https://food.unl.edu/free-resource/food-storage/"
+    }
   },
   {
     "id": "hard-cheese",
@@ -401,9 +411,21 @@
       "пармезан",
       "чеддер"
     ],
-    "days": 21,
-    "conditions": "Твёрдый сыр после вскрытия, холодильник ≤4 °C",
-    "source": "https://food.unl.edu/free-resource/food-storage/"
+    "days": 180,
+    "conditions": "Целый твёрдый сыр в закрытой заводской упаковке, холодильник ≤4 °C; маркировка приоритетна",
+    "source": "https://food.unl.edu/free-resource/food-storage/",
+    "opened": {
+      "days": 21,
+      "conditions": "Твёрдый сыр после вскрытия, холодильник ≤4 °C",
+      "source": "https://food.unl.edu/free-resource/food-storage/"
+    },
+    "exclude": [
+      "терт",
+      "натерт",
+      "стружк",
+      "нарез",
+      "ломтик"
+    ]
   },
   {
     "id": "soft-cheese",

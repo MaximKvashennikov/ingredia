@@ -206,6 +206,13 @@ def test_photo_sent_as_image_document_uses_the_same_purchase_flow(jpeg, recognit
         ("Говядина свежая", "fresh-beef", 3),
         ("Кукуруза консервированная", "canned-vegetables", 730),
         ("Готовая говядина тушёная", "cooked-meat", 3),
+        ("Сгущённое молоко", "condensed-milk", 365),
+        ("Сгущённое молоко открытое", "condensed-milk", 4),
+        ("Творог", "cottage-cheese", 14),
+        ("Творог вскрытый", "cottage-cheese", 7),
+        ("Сыр твёрдый", "hard-cheese", 180),
+        ("Сыр твёрдый открытый", "hard-cheese", 21),
+        ("Сыр твёрдый тёртый", "cheese-unspecified", 7),
     ],
 )
 def test_expanded_expiry_rules_respect_processing_and_packaging(name, rule_id, days):

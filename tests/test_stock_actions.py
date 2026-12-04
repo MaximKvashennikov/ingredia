@@ -147,7 +147,7 @@ def test_expiry_normalizes_receipt_names_and_keeps_unsupported_forms_honest():
     milk = estimate_name("Молоко «Бренд» пастеризованное 3,2% 950 мл", today)
     assert milk.rule_id == "milk" and milk.days == 7
     condensed = estimate_name("Молоко сгущённое с сахаром 380 г", today)
-    assert condensed.rule_id == "condensed-milk" and condensed.days == 4
+    assert condensed.rule_id == "condensed-milk" and condensed.days == 365
     smoked = estimate_name("Курица копчёная", today)
     assert smoked is None
     assert estimate_name("Сливочное масло 82,5%", today).days == 30
