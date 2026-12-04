@@ -4,6 +4,8 @@ from enum import StrEnum
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from ingredia.adapters.telegram.menu import with_menu
+
 
 class FeedbackReply(StrEnum):
     """Явные состояния отправки обращения без технических подробностей."""
@@ -30,11 +32,11 @@ def feedback_keyboard(cancel: bool = False) -> InlineKeyboardMarkup:
         cancel: True для кнопки отмены; False для начала нового обращения.
 
     Returns:
-        Одна явная inline-кнопка соответствующего действия.
+        Inline-кнопка обращения или отмены и отдельный возврат в главное меню.
     """
     button = InlineKeyboardButton(
         text="✉️ Обратная связь", callback_data="feedback:start", style="primary"
     )
     if cancel:
         button = InlineKeyboardButton(text="Отмена", callback_data="feedback:cancel")
-    return InlineKeyboardMarkup(inline_keyboard=[[button]])
+    return with_menu(inline_keyboard=[[button]])

@@ -18,6 +18,8 @@ from ingredia.feedback.service import FeedbackService
 
 NAVIGATION_TEXTS = frozenset(Menu) | {
     "В меню",
+    "Меню",
+    "🏠 В меню",
     "Мой холодильник",
     "Личный кабинет",
     "Добавить покупки",

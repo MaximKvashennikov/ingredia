@@ -196,7 +196,11 @@ def test_single_add_button_and_obsolete_plain_callback(jpeg, recognition):
                 buttons = [
                     button for row in confirmation.reply_markup.inline_keyboard for button in row
                 ]
-                assert [button.text for button in buttons] == ["✅ Добавить", "❌ Отмена"]
+                assert [button.text for button in buttons] == [
+                    "✅ Добавить",
+                    "❌ Отмена",
+                    "🏠 Меню",
+                ]
                 buy = buttons[0].callback_data
                 assert buy.startswith("buy:")
                 assert not any(

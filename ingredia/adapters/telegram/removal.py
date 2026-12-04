@@ -3,11 +3,12 @@
 from uuid import UUID
 
 from aiogram import Bot, F, Router
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CallbackQuery, InlineKeyboardButton
 
 from ingredia.accounts.models import AccessDenied, Conflict
 from ingredia.accounts.service import AccountService
 from ingredia.adapters.telegram.editing import replace_screen
+from ingredia.adapters.telegram.menu import with_menu
 from ingredia.adapters.telegram.navigation import Navigation
 
 
@@ -84,7 +85,7 @@ class RemovalHandlers:
             f"Из холодильника будут удалены все продукты ({plan.count} поз.).\n"
             "Избранные рецепты сохранятся.\n\nОтменить удаление будет нельзя."
         )
-        markup = InlineKeyboardMarkup(
+        markup = with_menu(
             inline_keyboard=[
                 [
                     InlineKeyboardButton(

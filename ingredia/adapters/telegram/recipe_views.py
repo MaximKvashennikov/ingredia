@@ -4,6 +4,7 @@ from html import escape
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from ingredia.adapters.telegram.menu import with_menu
 from ingredia.adapters.telegram.views import unit_label
 from ingredia.recipes.models import Availability, RecipeView
 
@@ -73,14 +74,26 @@ def recipe_buttons(view: RecipeView) -> InlineKeyboardMarkup:
         view: Рецепт с идентификатором и текущим состоянием избранного.
 
     Returns:
-        Клавиатура с явным действием сохранения или удаления из избранного.
+        Клавиатура избранного, холодильника и главного меню с контрастными действиями.
     """
     action = "unsave" if view.favorite else "save"
     label = "⭐ В избранном · убрать" if view.favorite else "🤍 Сохранить рецепт"
-    return InlineKeyboardMarkup(
+    return with_menu(
         inline_keyboard=[
-            [InlineKeyboardButton(text=label, callback_data=f"{action}:{view.id}")],
-            [InlineKeyboardButton(text="⭐ Моё избранное", callback_data="favorites:0")],
-            [InlineKeyboardButton(text="🧊 К холодильнику", callback_data="fridge:0")],
+            [
+                InlineKeyboardButton(
+                    text=label, callback_data=f"{action}:{view.id}", style="primary"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⭐ Моё избранное", callback_data="favorites:0", style="primary"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🧊 К холодильнику", callback_data="fridge:0", style="primary"
+                )
+            ],
         ]
     )

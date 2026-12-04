@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from ingredia.accounts.models import AccessDenied
 from ingredia.adapters.telegram.editing import replace_screen
-from ingredia.adapters.telegram.menu import Menu
+from ingredia.adapters.telegram.menu import Menu, with_menu
 from ingredia.adapters.telegram.models import FailureReply
 from ingredia.adapters.telegram.recipe_views import recipe_buttons, recipe_card
 from ingredia.logging_config import get_logger
@@ -72,11 +72,13 @@ class RecipeHandlers:
         await bot.send_message(
             actor,
             "Показать ещё варианты?",
-            reply_markup=InlineKeyboardMarkup(
+            reply_markup=with_menu(
                 inline_keyboard=[
                     [
                         InlineKeyboardButton(
-                            text="🔄 Другие рецепты", callback_data=f"recipes:more:{views[-1].id}"
+                            text="🔄 Другие рецепты",
+                            callback_data=f"recipes:more:{views[-1].id}",
+                            style="primary",
                         )
                     ]
                 ]
@@ -123,7 +125,15 @@ class RecipeHandlers:
         await replace_screen(callback, bot, recipe_card(view), recipe_buttons(view))
 
     async def favorites_screen(self, actor: int, page: int) -> tuple[str, InlineKeyboardMarkup]:
-        """Build a six-item favorites page without generating another recipe."""
+        """Сформировать страницу избранного с возвратом в главное меню.
+
+        Args:
+            actor: Проверенный Telegram ID владельца рецептов.
+            page: Номер страницы от нуля.
+
+        Returns:
+            HTML-текст и inline-клавиатура избранного без нового AI-запроса.
+        """
         items = await self.service.favorites(actor, page) if self.service else []
         text = "⭐ <b>Избранные рецепты</b>\n\nВыберите блюдо."
         if not items:
@@ -149,7 +159,7 @@ class RecipeHandlers:
         if controls:
             rows.append(controls)
         rows.append([InlineKeyboardButton(text="🍳 Подобрать блюда", callback_data="recipes:new")])
-        return text, InlineKeyboardMarkup(inline_keyboard=rows)
+        return text, with_menu(inline_keyboard=rows)
 
     async def message_favorites(self, message: Message) -> None:
         """List own favorites from the reply menu."""

@@ -18,7 +18,8 @@ from ingredia.accounts.service import AccountService
 from ingredia.adapters.telegram.editing import replace_screen
 from ingredia.adapters.telegram.feedback_views import feedback_keyboard
 from ingredia.adapters.telegram.fridge_views import stock_content, stock_details
-from ingredia.adapters.telegram.menu import Menu, keyboard
+from ingredia.adapters.telegram.menu import Menu, keyboard, with_menu
+from ingredia.feedback.models import FeedbackUnavailable
 
 
 class Navigation:
@@ -54,6 +55,28 @@ class Navigation:
             parse_mode="HTML",
             reply_markup=keyboard(),
         )
+
+    async def menu_callback(self, callback: CallbackQuery) -> None:
+        """Вернуть клавиатуру и завершить ввод обращения без его отправки.
+
+        Args:
+            callback: Нажатие «Меню» в личном чате с доверенным ID отправителя.
+        """
+        try:
+            await self.service.feedback.cancel(callback.from_user.id)
+        except AccessDenied:
+            await callback.answer("Доступ запрещён. Откройте /start.", show_alert=True)
+            return
+        except FeedbackUnavailable:
+            await callback.answer("Меню временно недоступно. Попробуйте ещё раз.", show_alert=True)
+            return
+        await callback.answer()
+        if isinstance(callback.message, Message):
+            await callback.message.answer(
+                "🏠 <b>Главное меню</b>\nВыберите раздел ниже.",
+                parse_mode="HTML",
+                reply_markup=keyboard(),
+            )
 
     async def profile(self, message: Message) -> None:
         """Показать личный кабинет отправителя сообщения.
@@ -141,7 +164,7 @@ class Navigation:
                 ]
             )
         rows.append([InlineKeyboardButton(text="🍳 Что приготовить", callback_data="recipes:new")])
-        return InlineKeyboardMarkup(inline_keyboard=rows)
+        return with_menu(inline_keyboard=rows)
 
     async def fridge_page(self, callback: CallbackQuery, bot: Bot) -> None:
         """Обновить страницу холодильника в исходном сообщении.
@@ -183,7 +206,7 @@ class Navigation:
             callback,
             bot,
             stock_details(item, parts[2]),
-            InlineKeyboardMarkup(
+            with_menu(
                 inline_keyboard=[
                     [
                         InlineKeyboardButton(
@@ -280,15 +303,17 @@ def navigation_router(service: AccountService) -> Router:
     view = Navigation(service)
     router = Router(name="navigation")
     router.callback_query.filter(F.message.chat.type == "private")
+    router.callback_query.register(view.menu_callback, F.data == "menu:home")
     router.callback_query.register(view.stock_item, F.data.startswith("stock:"))
     router.callback_query.register(view.fridge_page, F.data.startswith("fridge:"))
     router.message.filter(F.chat.type == "private", F.from_user)
     router.message.register(view.menu, Command("start", "menu"))
-    router.message.register(view.menu, F.text.in_({Menu.HOME, "В меню"}))
+    router.message.register(view.menu, F.text.in_({Menu.HOME, "Меню", "В меню", "🏠 В меню"}))
     router.message.register(view.profile, F.text.in_({Menu.PROFILE, "Личный кабинет"}))
     router.message.register(view.fridge, Command("fridge"))
     router.message.register(view.fridge, F.text.in_({Menu.FRIDGE, "Мой холодильник"}))
     router.message.register(view.purchases, F.text.in_({Menu.PURCHASES, "Добавить покупки"}))
     router.message.register(view.add, Command("add"))
+    router.message.register(view.help, Command("help"))
     router.message.register(view.help, F.text.in_({Menu.HELP, "Помощь"}))
     return router

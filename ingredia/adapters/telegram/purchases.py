@@ -1,12 +1,13 @@
 """Photo-first grocery drafts with human-readable confirmation cards."""
 
 from aiogram import Bot
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
 from pydantic import ValidationError
 
 from ingredia.accounts.models import AccessDenied, Conflict
 from ingredia.accounts.service import AccountService
 from ingredia.adapters.telegram.media import TelegramPhotoLoader
+from ingredia.adapters.telegram.menu import with_menu
 from ingredia.adapters.telegram.models import FailureReply, PhotoJob
 from ingredia.adapters.telegram.views import candidate_card
 from ingredia.logging_config import get_logger
@@ -151,7 +152,7 @@ class PurchaseHandlers:
             "Всё верно? Подтвердите добавление.\nЧтобы исправить список, напишите его целиком новым сообщением."
             if ready
             else "Сейчас нечего добавить. Можно отменить или прислать другое фото.",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button] for button in buttons]),
+            reply_markup=with_menu(inline_keyboard=[[button] for button in buttons]),
         )
 
     async def decide(self, callback: CallbackQuery, bot: Bot) -> None:
@@ -190,7 +191,7 @@ class PurchaseHandlers:
             if count
             else "❌ Добавление отменено.\nПродукты не изменены.",
             parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(
+            reply_markup=with_menu(
                 inline_keyboard=[
                     [
                         InlineKeyboardButton(

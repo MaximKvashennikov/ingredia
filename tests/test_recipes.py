@@ -292,9 +292,18 @@ def test_recipe_menu_favorite_buttons_and_reopen_without_generation(recognition)
             assert (
                 session.methods[-1].reply_markup.inline_keyboard[0][0].text == "🔄 Другие рецепты"
             )
+            assert (
+                session.methods[-1].reply_markup.inline_keyboard[-1][0].callback_data == "menu:home"
+            )
             card = session.methods[-2]
             assert isinstance(card, SendMessage)
             assert "Как приготовить" in card.text and "Нужно дополнить" in card.text
+            assert card.reply_markup.inline_keyboard[-1][0].callback_data == "menu:home"
+            assert all(
+                button.style == "primary"
+                for row in card.reply_markup.inline_keyboard
+                for button in row
+            )
             assert "AI" in card.text and "Соль" in card.text
             save = card.reply_markup.inline_keyboard[0][0].callback_data
             await dispatcher.feed_update(bot, callback(1, save))
