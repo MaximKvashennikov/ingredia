@@ -33,7 +33,9 @@ def stock_expiry_text(item: BatchView, full_date: bool = False) -> str:
     """
     if item.expiry is None or item.expiry_source == "review":
         return "Срок не рассчитан"
-    formatted = item.expiry.strftime("%d.%m.%Y" if full_date else "%d.%m")
+    formatted = item.expiry.strftime(
+        "%d.%m.%Y" if full_date or item.expiry.year != current_date().year else "%d.%m"
+    )
     label = "Примерно до" if item.expiry_source == "estimated" else "Годен до"
     return f"{label} {formatted}"
 

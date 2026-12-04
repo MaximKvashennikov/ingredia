@@ -21,17 +21,19 @@ async def database(url="sqlite+aiosqlite:///:memory:", admins=frozenset({99})):
     engine = create_async_engine(url, hide_parameters=True)
     schema = "test_" + uuid4().hex
     postgres = url.startswith("postgresql")
+    schema_created = False
     try:
         async with engine.begin() as connection:
             if postgres:
                 await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+                schema_created = True
                 connection = await connection.execution_options(schema_translate_map={None: schema})
             await connection.run_sync(Base.metadata.create_all)
         bind = engine.execution_options(schema_translate_map={None: schema}) if postgres else engine
         sessions = async_sessionmaker(bind, expire_on_commit=False)
         yield AccountService(sessions, admins), sessions
     finally:
-        if postgres:
+        if schema_created:
             async with engine.begin() as connection:
                 await connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         await engine.dispose()

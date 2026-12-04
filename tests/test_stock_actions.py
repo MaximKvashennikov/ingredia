@@ -206,7 +206,7 @@ def test_delete_immediate_and_bulk_clear_confirmation_without_spam(recognition):
             remove_button = next(
                 button for button in buttons if button.callback_data.startswith("del:")
             )
-            assert remove_button.text == "Удалить ❌" and remove_button.style == "link"
+            assert remove_button.text == "Удалить ❌" and remove_button.style == "danger"
             assert "🟡" not in visible_text(bot_session.methods[-1])
             remove = remove_button.callback_data
             await dispatcher.feed_update(bot, callback(1, remove))
@@ -387,7 +387,7 @@ def test_compact_rich_rows_keep_inline_cross_and_product_names_as_data():
     assert "1 кг" in product[2] and "Примерно до" in product[2]
     assert "?" not in product[2] and "≈" not in product[2]
     assert product[3].button.text == "Удалить ❌"
-    assert product[3].button.style == "link"
+    assert product[3].button.style == "danger"
     assert product[3].button.callback_data.startswith("del:")
     assert content.skip_entity_detection
     rendered = content.model_dump_json()
@@ -502,3 +502,34 @@ def test_unknown_purchase_and_legacy_review_stay_without_artificial_dates(recogn
                 assert untouched.expiry_source == "review" and untouched.expiry == legacy.expiry
 
     asyncio.run(run())
+
+
+def test_stock_rows_have_native_separators_and_semantic_button_styles():
+    """Разделители отделяют удаление от следующего продукта без широких строк."""
+    from aiogram.types import InputRichBlockDivider, InputRichBlockParagraph
+
+    from ingredia.accounts.models import BatchView, StockPage
+    from ingredia.adapters.telegram.fridge_views import stock_content, stock_details
+
+    items = [
+        BatchView(
+            id=str(number),
+            name=f"Продукт {number}",
+            quantity=None,
+            unit=None,
+            expiry=None,
+            expiry_source="unavailable",
+        )
+        for number in range(6)
+    ]
+    content = stock_content(StockPage(items=items, total=6, page=0))
+    body = content.blocks[3:]
+    assert len(body) == 11
+    assert all(isinstance(block, InputRichBlockDivider) for block in body[1::2])
+    for block, item in zip(body[::2], items, strict=True):
+        assert isinstance(block, InputRichBlockParagraph)
+        assert block.text[1].button.style == "primary"
+        assert block.text[3].button.style == "danger"
+        assert block.text[3].button.callback_data == f"del:{item.id}:0:{item.version}"
+    assert 'style="danger"' in stock_details(items[0], "0").html
+    assert not isinstance(body[-1], InputRichBlockDivider)

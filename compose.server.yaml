@@ -1,0 +1,26 @@
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=20
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+    logging: *logging
+  migrate:
+    image: ingredia:${INGREDIA_IMAGE_TAG:?Set INGREDIA_IMAGE_TAG}
+    logging: *logging
+  app:
+    image: ingredia:${INGREDIA_IMAGE_TAG:?Set INGREDIA_IMAGE_TAG}
+    stop_grace_period: 45s
+    logging: *logging

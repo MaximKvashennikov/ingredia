@@ -11,8 +11,10 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
+    Text,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -50,6 +52,7 @@ class Batch(Base):
     added_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     expiry_estimate: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     version: Mapped[int] = mapped_column(default=1)
+    expiry_rules_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class Audit(Base):
@@ -104,4 +107,29 @@ class StockRemovalDraft(Base):
     mode: Mapped[str] = mapped_column(String(8))
     payload: Mapped[list[dict[str, object]]] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(16), default="pending")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FeedbackMessage(Base):
+    """Обращение пользователя с уникальной идентичностью входного сообщения."""
+
+    __tablename__ = "feedback_messages"
+    __table_args__ = (
+        CheckConstraint("length(text) BETWEEN 1 AND 3000", name="feedback_text_length"),
+        Index("ix_feedback_messages_owner_created", "owner_id", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    event_key: Mapped[str] = mapped_column(String(100), unique=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class FeedbackSession(Base):
+    """Устойчивый режим ввода, не позволяющий отправить обращение в распознавание покупок."""
+
+    __tablename__ = "feedback_sessions"
+    owner_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

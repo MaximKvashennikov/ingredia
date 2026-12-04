@@ -5,6 +5,7 @@ from aiogram.filters import Command
 
 from ingredia.accounts.service import AccountService
 from ingredia.adapters.telegram.access import AccountAccess
+from ingredia.adapters.telegram.feedback import feedback_router
 from ingredia.adapters.telegram.handlers import PhotoHandlers
 from ingredia.adapters.telegram.navigation import navigation_router
 from ingredia.adapters.telegram.purchases import PurchaseHandlers
@@ -31,6 +32,7 @@ def create_dispatcher(
     dispatcher.errors.register(handlers.unexpected)
     if service is not None:
         dispatcher.message.outer_middleware(AccountAccess(service))
+        dispatcher.include_router(feedback_router(service.feedback))
         dispatcher.include_router(navigation_router(service))
         dispatcher.include_router(removal_router(service))
         dispatcher.include_router(recipes_router(recipes))

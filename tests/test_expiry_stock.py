@@ -186,3 +186,158 @@ def test_photo_sent_as_image_document_uses_the_same_purchase_flow(jpeg, recognit
             assert await service.inventory(1) == []
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("name", "rule_id", "days"),
+    [
+        ("Консервы мясные: говядина тушёная 300 г", "canned-meat", 730),
+        ("Свинина тушёная в заводской банке", "canned-meat", 730),
+        ("Оливки без косточки", "olives", 365),
+        ("Маслины в рассоле", "olives", 365),
+        ("Рыбные консервы в масле", "canned-fish", 730),
+        ("Тушёнка открытая", "canned-meat", 3),
+        ("Тушёнка не вскрытая", "canned-meat", 730),
+        ("Невскрытая тушёнка", "canned-meat", 730),
+        ("Молоко ультрапастеризованное", "uht-milk", 90),
+        ("Ультрапастеризованное молоко открытое", "uht-milk", 7),
+        ("Сыр Российский 45%", "cheese-unspecified", 7),
+        ("Кефир 2,5%", "fermented-milk", 7),
+        ("Говядина свежая", "fresh-beef", 3),
+        ("Кукуруза консервированная", "canned-vegetables", 730),
+        ("Готовая говядина тушёная", "cooked-meat", 3),
+    ],
+)
+def test_expanded_expiry_rules_respect_processing_and_packaging(name, rule_id, days):
+    """Сопоставить типичные покупки и учитывать явное вскрытие без нового AI-запроса.
+
+    Args:
+        name: Синтетическое название с признаком обработки или состояния упаковки.
+        rule_id: Ожидаемое конкретное правило.
+        days: Ожидаемое справочное окно в днях.
+    """
+    from ingredia.accounts.expiry import estimate_name
+
+    estimate = estimate_name(name, date(2026, 12, 4))
+    assert estimate is not None and estimate.rule_id == rule_id and estimate.days == days
+    assert estimate.expiry == date(2026, 12, 4) + timedelta(days=days)
+
+
+@pytest.mark.parametrize("name", ["Сельдь в масле пресервы", "Курица копчёная", "Неизвестный соус"])
+def test_unsupported_preserves_are_not_assigned_canned_or_raw_expiry(name):
+    """Не считать охлаждённые пресервы стерилизованной консервой.
+
+    Args:
+        name: Неоднозначное или неподдержанное название.
+    """
+    from ingredia.accounts.expiry import estimate_name
+
+    assert estimate_name(name, current_date()) is None
+
+
+@pytest.mark.parametrize("postgres", [False, True])
+def test_catalog_upgrade_revisits_only_missing_unavailable_dates(postgres):
+    """Пересчёт старого отказа сохраняет точные даты, старые оценки и чужие продукты.
+
+    Args:
+        postgres: Выполнить транзакционные проверки в настоящей изолированной схеме PostgreSQL.
+    """
+    from sqlalchemy import select
+
+    from ingredia.accounts.expiry import RULES_VERSION
+    from ingredia.storage.models import Batch
+
+    if postgres and not os.getenv("TEST_DATABASE_URL"):
+        pytest.skip("PostgreSQL не настроен")
+    url = os.environ["TEST_DATABASE_URL"] if postgres else "sqlite+aiosqlite:///:memory:"
+
+    async def run():
+        """Проверить обновление версии справочника без повторного сдвига дат."""
+        async with database(url) as (service, sessions):
+            owner = await service.register(1, "Owner")
+            other = await service.register(2, "Other")
+            reference = current_date() - timedelta(days=10)
+            exact = current_date() + timedelta(days=12)
+            async with sessions.begin() as session:
+                rows = [
+                    Batch(
+                        owner_id=owner.id,
+                        event_key="old-can",
+                        name="Тушёнка",
+                        expiry=None,
+                        expiry_source="unavailable",
+                        added_on=reference,
+                        expiry_rules_version=2,
+                    ),
+                    Batch(
+                        owner_id=owner.id,
+                        event_key="exact",
+                        name="Тушёнка",
+                        expiry=exact,
+                        expiry_source="user",
+                        added_on=reference,
+                        expiry_rules_version=2,
+                    ),
+                    Batch(
+                        owner_id=owner.id,
+                        event_key="declined",
+                        name="Тушёнка",
+                        expiry=None,
+                        expiry_source="declined",
+                        expiry_rules_version=0,
+                    ),
+                    Batch(
+                        owner_id=owner.id,
+                        event_key="still-unknown",
+                        name="Неизвестный соус",
+                        expiry=None,
+                        expiry_source="unavailable",
+                        added_on=reference,
+                        expiry_rules_version=2,
+                    ),
+                    Batch(
+                        owner_id=other.id,
+                        event_key="foreign-can",
+                        name="Тушёнка",
+                        expiry=None,
+                        expiry_source="unavailable",
+                        added_on=reference,
+                        expiry_rules_version=2,
+                    ),
+                ]
+                session.add_all(rows)
+            first = await service.stock_page(1)
+            by_name = {item.id: item for item in first.items}
+            assert by_name[rows[0].id].expiry == reference + timedelta(days=730)
+            assert by_name[rows[1].id].expiry == exact
+            assert by_name[rows[2].id].expiry is None
+            assert by_name[rows[3].id].expiry is None
+            versions = {item.id: item.version for item in first.items}
+            assert {
+                item.id: item.version for item in (await service.stock_page(1)).items
+            } == versions
+            async with sessions() as session:
+                loaded = {item.event_key: item for item in await session.scalars(select(Batch))}
+                assert loaded["old-can"].expiry_rules_version == RULES_VERSION
+                assert loaded["still-unknown"].expiry_rules_version == RULES_VERSION
+                assert loaded["declined"].expiry_rules_version == 0
+                assert loaded["foreign-can"].expiry is None and loaded["foreign-can"].version == 1
+
+    asyncio.run(run())
+
+
+def test_long_storage_estimates_show_year_in_compact_inventory():
+    """Долгий срок не выглядит ближайшей датой из-за скрытого года."""
+    from ingredia.accounts.models import BatchView
+    from ingredia.adapters.telegram.views import stock_expiry_text
+
+    future = current_date().replace(year=current_date().year + 1, month=12, day=4)
+    item = BatchView(
+        id="synthetic",
+        name="Консервы",
+        quantity=None,
+        unit=None,
+        expiry=future,
+        expiry_source="estimated",
+    )
+    assert str(future.year) in stock_expiry_text(item)

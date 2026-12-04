@@ -11,8 +11,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ingredia.recognition.models import ProductObservation
 
+RULES_VERSION = 3
+MAX_ESTIMATE_DAYS = 1825
 
-class ExpiryRule(BaseModel):
+
+class StoragePeriod(BaseModel):
+    """Справочное окно хранения при конкретных условиях."""
+
+    days: int = Field(ge=1, le=MAX_ESTIMATE_DAYS)
+    conditions: str
+    source: str
+
+
+class ExpiryRule(StoragePeriod):
     """Описать справочное правило хранения с условиями и источником.
 
     Attributes:
@@ -22,13 +33,12 @@ class ExpiryRule(BaseModel):
         conditions: Условия применимости оценки, включая способ хранения.
         source: Ссылка или внутренний идентификатор источника правила.
         exclude: Фрагменты названия, запрещающие применение правила.
+        opened: Отдельное окно для явно вскрытой упаковки, если оно предусмотрено.
     """
 
     id: str
     names: list[str]
-    days: int = Field(ge=1, le=365)
-    conditions: str
-    source: str
+    opened: StoragePeriod | None = None
     exclude: list[str] = Field(default_factory=list)
 
 
@@ -47,7 +57,7 @@ class ExpiryEstimate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expiry: date
     reference_date: date
-    days: int = Field(ge=1, le=365)
+    days: int = Field(ge=1, le=MAX_ESTIMATE_DAYS)
     rule_id: str
     conditions: str
     source: str
@@ -81,9 +91,9 @@ def rules() -> list[ExpiryRule]:
     """Загрузить и закешировать версионируемый справочник сроков хранения.
 
     Returns:
-        Список проверенных моделей правил из ресурса expiry_v2.json.
+        Список проверенных моделей правил из ресурса expiry_v3.json.
     """
-    resource = files("ingredia.accounts").joinpath("data/expiry_v2.json")
+    resource = files("ingredia.accounts").joinpath("data/expiry_v3.json")
     return [ExpiryRule.model_validate(item) for item in json.loads(resource.read_text("utf-8"))]
 
 
@@ -97,6 +107,20 @@ def name_key(value: str) -> str:
         Строка в нижнем регистре с заменой «ё» на «е» и разделителей на одиночные пробелы.
     """
     return " ".join(re.sub(r"[^\w]+", " ", value.casefold().replace("ё", "е")).split())
+
+
+def _is_opened(name: str) -> bool:
+    """Отличить явное вскрытие от отрицания и закрытой упаковки.
+
+    Args:
+        name: Нормализованное название с возможным описанием состояния упаковки.
+
+    Returns:
+        True только при явном признаке вскрытия без отрицания.
+    """
+    if re.search(r"\bне\s+(?:вскрыт|открыт)\w*\b", name):
+        return False
+    return re.search(r"\b(?:вскрыт|открыт|начат)\w*\b", name) is not None
 
 
 def estimate_name(
@@ -124,16 +148,17 @@ def estimate_name(
     if not matches:
         return None
     rule = max(matches, key=lambda item: item[0])[1]
-    conditions = rule.conditions
+    period = rule.opened if rule.opened is not None and _is_opened(normalized) else rule
+    conditions = period.conditions
     if unknown_age:
         conditions += "; дата покупки неизвестна, отсчёт от даты оценки"
     return ExpiryEstimate(
-        expiry=reference_date + timedelta(days=rule.days),
+        expiry=reference_date + timedelta(days=period.days),
         reference_date=reference_date,
-        days=rule.days,
+        days=period.days,
         rule_id=rule.id,
         conditions=conditions,
-        source=rule.source,
+        source=period.source,
     )
 
 

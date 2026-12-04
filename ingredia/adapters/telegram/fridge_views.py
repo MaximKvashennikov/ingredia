@@ -3,6 +3,7 @@
 from html import escape
 
 from aiogram.types import (
+    InputRichBlockDivider,
     InputRichBlockParagraph,
     InputRichMessage,
     RichMessageButton,
@@ -44,7 +45,7 @@ def stock_content(stock: StockPage, banner: str = "") -> InputRichMessage:
         Rich-сообщение с вертикальными блоками продуктов или подсказкой для пустого холодильника.
         Названия передаются как текст без интерпретации пользовательской разметки.
     """
-    blocks: list[InputRichBlockParagraph] = []
+    blocks: list[InputRichBlockParagraph | InputRichBlockDivider] = []
     if banner:
         blocks.append(InputRichBlockParagraph(text=banner.strip()))
     if not stock.items:
@@ -64,7 +65,9 @@ def stock_content(stock: StockPage, banner: str = "") -> InputRichMessage:
             InputRichBlockParagraph(text="Сортировка по сроку годности"),
         ]
     )
-    for item in stock.items:
+    for index, item in enumerate(stock.items):
+        if index:
+            blocks.append(InputRichBlockDivider())
         quantity = (
             f"{item.quantity.normalize():f} {unit_label(item.unit)}"
             if item.quantity
@@ -82,7 +85,7 @@ def stock_content(stock: StockPage, banner: str = "") -> InputRichMessage:
                     RichTextButton(
                         button=RichMessageButton(
                             text=_product_label(item.name),
-                            style="link",
+                            style="primary",
                             callback_data=f"stock:{item.id}:{stock.page}",
                         )
                     ),
@@ -90,7 +93,7 @@ def stock_content(stock: StockPage, banner: str = "") -> InputRichMessage:
                     RichTextButton(
                         button=RichMessageButton(
                             text="Удалить ❌",
-                            style="link",
+                            style="danger",
                             callback_data=f"del:{item.id}:{stock.page}:{item.version}",
                         )
                     ),
@@ -114,6 +117,6 @@ def stock_details(item: BatchView, page: str) -> InputRichMessage:
     data = escape(f"del:{item.id}:{page}:{item.version}", quote=True)
     return InputRichMessage(
         html=paragraphs
-        + f'<p><tg-button type="callback_data" style="link" data="{data}">Удалить ❌</tg-button></p>',
+        + f'<p><tg-button type="callback_data" style="danger" data="{data}">Удалить ❌</tg-button></p>',
         skip_entity_detection=True,
     )

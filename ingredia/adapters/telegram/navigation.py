@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from ingredia.accounts.models import AccessDenied, BatchInput, Conflict, StockPage
 from ingredia.accounts.service import AccountService
 from ingredia.adapters.telegram.editing import replace_screen
+from ingredia.adapters.telegram.feedback_views import feedback_keyboard
 from ingredia.adapters.telegram.fridge_views import stock_content, stock_details
 from ingredia.adapters.telegram.menu import Menu, keyboard
 
@@ -263,6 +264,7 @@ class Navigation:
             "Фото и текст обрабатываются внешней облачной моделью. "
             "Справочные сроки помечаю «по оценке». Рецепты — в «🍳 Что приготовить».\n\n/id — ваш Telegram ID.",
             parse_mode="HTML",
+            reply_markup=feedback_keyboard(),
         )
 
 

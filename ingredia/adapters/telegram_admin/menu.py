@@ -12,6 +12,7 @@ class AdminMenu(StrEnum):
     SEARCH = "🔎 Найти пользователя"
     BLOCKED = "🔴 Заблокированные"
     HELP = "ℹ️ Помощь"
+    FEEDBACK = "✉️ Обратная связь"
     HOME = "🏠 Главное меню"
     BACK = "⬅️ Назад"
 
@@ -24,6 +25,7 @@ def admin_keyboard() -> ReplyKeyboardMarkup:
             for row in (
                 (AdminMenu.USERS, AdminMenu.SEARCH),
                 (AdminMenu.BLOCKED, AdminMenu.HELP),
+                (AdminMenu.FEEDBACK,),
                 (AdminMenu.BACK, AdminMenu.HOME),
             )
         ],

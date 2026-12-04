@@ -8,8 +8,8 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.elements import ColumnElement
 
-from ingredia.accounts.access import active_account
-from ingredia.accounts.expiry import estimate_expiry, estimate_name
+from ingredia.accounts.access import active_account, active_administrator
+from ingredia.accounts.expiry import RULES_VERSION, estimate_expiry, estimate_name
 from ingredia.accounts.models import (
     AccessDenied,
     AccountFilter,
@@ -25,12 +25,18 @@ from ingredia.accounts.removal import StockRemovalService
 from ingredia.accounts.retention import purge_owner
 from ingredia.accounts.stock_expiry import fill_missing_expiry
 from ingredia.clock import current_date
+from ingredia.feedback.service import FeedbackService
 from ingredia.recognition.models import PhotoRecognition
 from ingredia.storage.models import Account, Audit, Batch, PurchaseDraft, RemovedStockEvent
 
 
 class AccountService:
-    """Apply authorization inside transactions, independently of Telegram UI."""
+    """Проверять доступ и предоставлять прикладные сервисы независимо от Telegram.
+
+    Attributes:
+        removals: Удаление партий и подтверждаемая очистка холодильника.
+        feedback: Устойчивый ввод обращений и закрытый административный inbox.
+    """
 
     def __init__(
         self,
@@ -38,11 +44,18 @@ class AccountService:
         admins: frozenset[int],
         today: Callable[[], date] = current_date,
     ) -> None:
-        """Inject persistence and trusted administrative identities."""
+        """Сохранить хранилище, административные права и календарь продукта.
+
+        Args:
+            sessions: Фабрика транзакционных сессий SQLAlchemy.
+            admins: Доверенные числовые Telegram ID администраторов.
+            today: Источник текущей календарной даты для оценок и очистки запасов.
+        """
         self._sessions = sessions
         self._admins = admins
         self._today = today
         self.removals = StockRemovalService(sessions)
+        self.feedback = FeedbackService(sessions, admins)
 
     async def register(self, telegram_id: int, name: str) -> AccountView:
         """Resolve identity atomically using the Telegram uniqueness constraint."""
@@ -133,15 +146,26 @@ class AccountService:
                 expiry_source=source,
                 expiry_estimate=estimate.model_dump(mode="json") if estimate else None,
                 added_on=self._today(),
+                expiry_rules_version=RULES_VERSION,
             )
             session.add(row)
             await session.flush()
             return BatchView.model_validate(row)
 
     async def _administrator(self, session: AsyncSession, actor: int) -> Account:
-        if actor not in self._admins:
-            raise AccessDenied
-        return await active_account(session, actor)
+        """Проверить административное право в текущей транзакции.
+
+        Args:
+            session: Транзакционная сессия операции.
+            actor: Проверенный идентификатор отправителя.
+
+        Returns:
+            Активный аккаунт администратора под блокировкой.
+
+        Raises:
+            AccessDenied: Текущего административного доступа нет.
+        """
+        return await active_administrator(session, actor, self._admins)
 
     async def admin_profile(self, actor: int) -> AccountView:
         """Verify current administrative authority without loading the user directory."""
@@ -347,6 +371,7 @@ class AccountService:
                         expiry_source=source,
                         expiry_estimate=estimate.model_dump(mode="json") if estimate else None,
                         added_on=self._today(),
+                        expiry_rules_version=RULES_VERSION,
                     )
                 )
             row.status = "saved"
