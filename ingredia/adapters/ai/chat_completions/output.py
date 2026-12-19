@@ -27,6 +27,11 @@ def parse_model[T: BaseModel](completion: VisionCompletion, model: type[T]) -> T
     """
     choice = completion.choices[0]
     if choice.finish_reason != "stop":
+        reason = choice.finish_reason
+        known_reasons = {"length", "tool_calls", "content_filter", "error"}
+        get_logger(__name__).warning(
+            "AI output incomplete: reason=%s", reason if reason in known_reasons else "other"
+        )
         raise RecognitionFailure(FailureCode.INVALID_RESPONSE)
     text = choice.message.content.strip()
     fenced = JSON_FENCE.fullmatch(text)

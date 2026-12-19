@@ -243,6 +243,7 @@ def test_recipe_adapter_contract_and_validation(provider):
             elif provider == "polza":
                 assert request.url.host == "polza.ai"
                 assert payload["model"] == "openai/gpt-5.4-mini"
+                assert payload["reasoning"] == {"effort": "none"}
                 assert payload["response_format"] == {"type": "json_object"}
             else:
                 assert payload["model"] == "openai/gpt-4.1-mini"

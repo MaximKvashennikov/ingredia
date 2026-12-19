@@ -4,13 +4,13 @@ import httpx
 
 from ingredia.adapters.ai.chat_completions.recipes import JsonChatRecipes
 from ingredia.adapters.ai.chat_completions.recognizer import JsonChatRecognizer
-from ingredia.adapters.ai.chat_completions.structured import JsonChatRequest
 from ingredia.adapters.ai.groq import GroqRecognizer
 from ingredia.adapters.ai.groq.recipes import GroqRecipeGenerator
 from ingredia.adapters.ai.models import AIAdapters
 from ingredia.adapters.ai.openrouter import OpenRouterRecognizer
 from ingredia.adapters.ai.openrouter.recipes import OpenRouterRecipeGenerator
 from ingredia.adapters.ai.polza.client import PolzaClient
+from ingredia.adapters.ai.polza.models import PolzaRequest
 from ingredia.settings.ai import AISettings
 
 
@@ -37,8 +37,8 @@ def create_ai_adapters(config: AISettings, client: httpx.AsyncClient) -> AIAdapt
     if config.provider == "polza":
         api = PolzaClient(client, key)
         polza = config.polza
-        recognition = JsonChatRecognizer(api, JsonChatRequest, polza.vision_model, polza.text_model)
-        recipes = JsonChatRecipes(api, JsonChatRequest, polza.recipe_model, "Polza.ai")
+        recognition = JsonChatRecognizer(api, PolzaRequest, polza.vision_model, polza.text_model)
+        recipes = JsonChatRecipes(api, PolzaRequest, polza.recipe_model, "Polza.ai")
         return AIAdapters(recognition, recognition, recipes)
     options = config.openrouter
     openrouter_recognition = OpenRouterRecognizer(

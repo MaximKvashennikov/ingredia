@@ -28,3 +28,12 @@
 #### Scenario: Receipt is recognized
 - **WHEN** провайдер возвращает завершённый результат распознавания чека
 - **THEN** пользователь получает проверенный черновик покупки и отдельно подтверждает сохранение.
+
+### Requirement: Reserve response tokens for extraction
+
+Для GPT-5.4 mini запрос Polza.ai SHALL передавать reasoning.effort=none.
+Лимит ответа остаётся 4096 токенов.
+
+#### Scenario: Receipt on a route with reasoning enabled by default
+- **WHEN** приложение отправляет фото на GPT-5.4 mini через Polza.ai
+- **THEN** отправляется явный запрос отключить рассуждение, сохраняя модель и лимит ответа.

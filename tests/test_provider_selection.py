@@ -69,6 +69,7 @@ def test_providers_implement_photo_and_text_ports(provider, jpeg, recognition):
                 assert payload["model"] == "openai/gpt-5.4-mini"
                 assert payload["response_format"] == {"type": "json_object"}
                 assert payload["max_tokens"] == 4096 and "provider" not in payload
+                assert payload["reasoning"] == {"effort": "none"}
             else:
                 assert str(request.url) == "https://openrouter.ai/api/v1/chat/completions"
                 assert payload["model"] == "openai/gpt-4.1-mini"
@@ -375,3 +376,15 @@ def test_polza_failure_never_retries_or_redirects(status, category, caplog):
         assert "synthetic-polza-key" not in caplog.text
 
     asyncio.run(run())
+
+
+def test_polza_does_not_send_reasoning_to_gpt_41_mini():
+    """Для GPT-4.1 mini оставить стандартное тело JSON-запроса без reasoning."""
+    from ingredia.adapters.ai.chat_completions.models import PurchaseTextMessage, SystemMessage
+    from ingredia.adapters.ai.polza.models import PolzaRequest
+
+    request = PolzaRequest(
+        model="openai/gpt-4.1-mini",
+        messages=(SystemMessage(content="Верни JSON"), PurchaseTextMessage(content="Молоко")),
+    )
+    assert "reasoning" not in request.model_dump(mode="json")
