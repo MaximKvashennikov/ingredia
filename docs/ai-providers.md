@@ -1,21 +1,23 @@
-# AI-провайдеры: OpenRouter и Groq
+# AI-провайдеры
 
 ## Структура
 
 Приложение использует порты PhotoRecognizer, TextRecognizer и RecipeGenerator.
 Фабрика adapters/ai/factory.py принимает AISettings и HTTP-клиент, возвращает AIAdapters.
 Тип результата находится в adapters/ai/models.py; корневые Settings фабрике не нужны.
-По умолчанию выбран openrouter; groq включается явным переопределением.
+По умолчанию выбран openrouter. Groq и Polza.ai включаются явным выбором провайдера.
 Telegram и PostgreSQL не выбирают облачный API.
 
 AI-адаптеры находятся в ingredia/adapters/ai:
 
 - groq: сохранённый Groq/Qwen qwen/qwen3.8-27b.
-- openrouter: отдельные адаптеры фото, текста и рецептов.
+- openrouter: транспорт OpenRouter и собственная политика тарифов.
+- polza: транспорт Polza.ai с поддержкой фото, текста и рецептов.
 - chat_completions: общие сообщения, HTTP-транспорт и локальная проверка ответов.
 
-У каждого провайдера свои client, models и errors. Промпты общие, в recognition/prompts
-и recipes/prompts. Groq сохраняет прежнюю модель и параметры запросов.
+У каждого провайдера свой транспорт и обработка ошибок. OpenRouter и Polza.ai используют
+общие сценарии обработки JSON. Промпты хранятся в recognition/prompts и recipes/prompts.
+Groq сохраняет прежнюю модель и параметры запросов.
 
 ## Выбор подключения
 
@@ -36,6 +38,18 @@ image input и response_format;
 текст и рецепты требуют response_format. Указывается явный ID, без auto/free-роутера и пресетов.
 Бесплатный ID vendor/model:free тоже допустим, если его endpoint поддерживает нужные параметры.
 OpenRouter использует JSON mode со схемой в промпте и обязательной валидацией Pydantic.
+
+### Polza.ai
+
+    AI__PROVIDER=polza
+    AI__POLZA__API_KEY=<локальный ключ>
+    AI__POLZA__VISION_MODEL=openai/gpt-5.4-mini
+    AI__POLZA__TEXT_MODEL=openai/gpt-5.4-mini
+    AI__POLZA__RECIPE_MODEL=openai/gpt-5.4-mini
+
+Фото, текст и рецепты идут через отдельный адаптер Polza.ai. Ответ ограничен 4096 токенами
+и проверяется через Pydantic. Эта настройка не задаёт денежный бюджет. Следите за балансом
+и фактической стоимостью запроса в кабинете Polza.ai. Провайдер выбирается явно.
 
 ### Groq
 

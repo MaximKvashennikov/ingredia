@@ -1,4 +1,4 @@
-"""Process-local admission policy for the explicitly scoped photo trial."""
+"""Ограничения допуска к распознаванию в пределах процесса."""
 
 from collections import OrderedDict, deque
 from collections.abc import Callable, Iterator
@@ -8,7 +8,7 @@ from ingredia.recognition.errors import FailureCode, RecognitionFailure
 
 
 class TrialAdmission:
-    """Bound concurrent calls, duplicate history and cooldown memory."""
+    """Ограничивать параллельность, повторы событий и частоту запросов."""
 
     def __init__(
         self,
@@ -16,7 +16,13 @@ class TrialAdmission:
         cooldown_seconds: float,
         clock: Callable[[], float],
     ) -> None:
-        """Accept an explicit allowlist or None for open trial access."""
+        """Настроить ограничения попыток распознавания.
+
+        Args:
+            allowed_user_ids: Разрешённые ID или None для открытого доступа.
+            cooldown_seconds: Минимальный промежуток между попытками пользователя, в секундах.
+            clock: Монотонные часы для расчёта промежутков.
+        """
         self._allowed = allowed_user_ids
         self._cooldown = cooldown_seconds
         self._clock = clock
@@ -26,7 +32,18 @@ class TrialAdmission:
 
     @contextmanager
     def admit(self, user_id: int, message_id: int) -> Iterator[None]:
-        """Reserve one provider slot before any download, releasing it on every outcome."""
+        """Зарезервировать место для запроса до загрузки изображения.
+
+        Args:
+            user_id: Проверенный идентификатор отправителя.
+            message_id: Идентификатор входного события для защиты от повторов.
+
+        Yields:
+            Управление внутри активного запроса. Место освобождается при выходе.
+
+        Raises:
+            RecognitionFailure: Пользователь недопущен, запрос уже был или ресурс занят.
+        """
         self._check_access(user_id)
         self._check_request(user_id, message_id)
         self._remember(user_id, message_id)

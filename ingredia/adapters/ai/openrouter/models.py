@@ -4,13 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ingredia.adapters.ai.chat_completions.models import (
-    PurchaseTextMessage,
-    RecipeInputMessage,
-    SystemMessage,
-    UserMessage,
-)
-from ingredia.settings.ai import ModelId
+from ingredia.adapters.ai.chat_completions.structured import JsonChatRequest
 
 
 class PriceLimits(BaseModel):
@@ -45,35 +39,7 @@ class ProviderRouting(BaseModel):
     max_price: PriceLimits = Field(default_factory=PriceLimits)
 
 
-class JsonObjectFormat(BaseModel):
-    """Запросить JSON-объект с дальнейшей обязательной валидацией Pydantic.
+class OpenRouterRequest(JsonChatRequest):
+    """Дополнить JSON-запрос политикой маршрутизации OpenRouter."""
 
-    Attributes:
-        type: Режим JSON-объекта; схема передаётся в системном промпте.
-    """
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    type: Literal["json_object"] = "json_object"
-
-
-class OpenRouterRequest(BaseModel):
-    """Описать один ограниченный запрос без списка резервных моделей.
-
-    Attributes:
-        model: Явный ID модели; автоматические роутеры и пресеты запрещены.
-        messages: Системная инструкция и пользовательский контекст без вывода в repr.
-        response_format: Режим JSON-объекта.
-        provider: Фиксированные ограничения маршрутизации и стоимости.
-        max_tokens: Общий верхний предел генерируемого ответа.
-        stream: Всегда False; ответ целиком проверяется общим ограниченным транспортом.
-    """
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    model: ModelId
-    messages: tuple[SystemMessage, UserMessage | PurchaseTextMessage | RecipeInputMessage] = Field(
-        repr=False
-    )
-    response_format: JsonObjectFormat = Field(default_factory=JsonObjectFormat)
     provider: ProviderRouting = Field(default_factory=ProviderRouting)
-    max_tokens: int = Field(default=4096, ge=1, le=4096)
-    stream: Literal[False] = False

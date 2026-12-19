@@ -1,4 +1,4 @@
-"""Bounded, metadata-free image preparation in memory."""
+"""Подготовка изображений с ограничением размера и удалением метаданных."""
 
 import warnings
 from collections.abc import Buffer
@@ -15,14 +15,24 @@ MAX_PIXELS = 20_000_000
 
 @dataclass(frozen=True)
 class PreparedPhoto:
-    """Decoded and re-encoded JPEG without original EXIF or other metadata."""
+    """Проверенное изображение, перекодированное в JPEG без исходных метаданных."""
 
     data: bytes = field(repr=False)
     media_type: str = "image/jpeg"
 
 
 def prepare_photo(data: bytes) -> PreparedPhoto:
-    """Validate a photo and normalize it without saving media on disk."""
+    """Проверить и перекодировать изображение в памяти.
+
+    Args:
+        data: Байты JPEG или PNG размером не более 5 МиБ.
+
+    Returns:
+        Нормализованный JPEG со сторонами не более 2048 пикселей.
+
+    Raises:
+        RecognitionFailure: Неподдерживаемый формат, повреждённые данные или превышение лимита.
+    """
     if not data or len(data) > MAX_INPUT_BYTES:
         raise RecognitionFailure(FailureCode.INVALID_IMAGE)
     try:
@@ -53,10 +63,20 @@ def prepare_photo(data: bytes) -> PreparedPhoto:
 
 
 class BoundedPhotoBuffer(BytesIO):
-    """Stop a Telegram download before the in-memory limit is exceeded."""
+    """Буфер загрузки изображения с ограничением размера."""
 
     def write(self, data: Buffer, /) -> int:
-        """Refuse a chunk that would exceed the allowed photo size."""
+        """Добавить часть изображения, если она помещается в буфер.
+
+        Args:
+            data: Очередной блок двоичных данных.
+
+        Returns:
+            Количество записанных байтов.
+
+        Raises:
+            RecognitionFailure: Запись превысила бы лимит изображения.
+        """
         if self.tell() + memoryview(data).nbytes > MAX_INPUT_BYTES:
             raise RecognitionFailure(FailureCode.INVALID_IMAGE)
         return super().write(data)

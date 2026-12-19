@@ -1,4 +1,4 @@
-"""Central logging configuration and secret-safe formatting."""
+"""Общая конфигурация журналирования и маскирования секретов."""
 
 import logging
 import time
@@ -8,12 +8,16 @@ from pydantic import SecretStr
 
 
 class SecretRedactingFormatter(logging.Formatter):
-    """Format UTC records and redact configured secrets, including exception text."""
+    """Форматировать записи в UTC и скрывать настроенные секреты."""
 
     converter = staticmethod(time.gmtime)
 
     def __init__(self, secrets: tuple[str, ...] = ()) -> None:
-        """Keep sensitive values outside configuration representations."""
+        """Подготовить формат записей и значения для маскирования.
+
+        Args:
+            secrets: Секреты, которые следует скрывать во всех записях.
+        """
         super().__init__(
             "%(asctime)s %(levelname)-8s %(name)s: %(message)s",
             datefmt="%Y-%m-%dT%H:%M:%SZ",
@@ -21,7 +25,14 @@ class SecretRedactingFormatter(logging.Formatter):
         self._secrets = tuple(value for value in secrets if value)
 
     def format(self, record: logging.LogRecord) -> str:
-        """Redact secrets after formatting the complete record and traceback."""
+        """Скрыть секреты в сформированной записи, включая стек ошибки.
+
+        Args:
+            record: Запись журнала приложения или библиотеки.
+
+        Returns:
+            Строка для вывода в журнал с замаскированными значениями.
+        """
         text = super().format(record)
         for secret in self._secrets:
             text = text.replace(secret, "[REDACTED]")
@@ -29,7 +40,12 @@ class SecretRedactingFormatter(logging.Formatter):
 
 
 def configure_logging(level: str, secrets: tuple[SecretStr, ...]) -> None:
-    """Configure application and framework logging once, before starting the server."""
+    """Настроить журналирование приложения и библиотек перед запуском.
+
+    Args:
+        level: Минимальный уровень записей приложения.
+        secrets: Секреты из конфигурации для маскирования в журнале.
+    """
     dictConfig(
         {
             "version": 1,
@@ -58,5 +74,12 @@ def configure_logging(level: str, secrets: tuple[SecretStr, ...]) -> None:
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Return a named logger without adding handlers or configuring global logging."""
+    """Получить именованный логгер с общей конфигурацией.
+
+    Args:
+        name: Имя модуля или подсистемы.
+
+    Returns:
+        Логгер для использования внутри модуля.
+    """
     return logging.getLogger(name)

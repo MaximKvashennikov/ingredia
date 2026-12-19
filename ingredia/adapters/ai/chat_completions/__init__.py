@@ -1,1 +1,1 @@
-"""Shared wire protocol for compatible chat-completion providers."""
+"""Общий протокол для провайдеров, совместимых с Chat Completions."""

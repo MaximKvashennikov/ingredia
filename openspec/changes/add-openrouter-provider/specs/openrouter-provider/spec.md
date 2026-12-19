@@ -90,7 +90,7 @@ OpenRouter SHALL реализовать PhotoRecognizer, TextRecognizer и Recip
 ### Requirement: Small composition boundary
 
 Фабрика SHALL принимать только AISettings и общий HTTP-клиент и возвращать AIAdapters.
-Выбор SHALL быть ограничен openrouter и groq; значение zai SHALL отклоняться настройками.
+Настройки SHALL отклонять значение zai. Отдельный change add-polza-provider описывает Polza.ai.
 Z.ai-ключ SHALL отсутствовать в env-шаблоне, локальных настройках и runtime-маскировании.
 
 #### Scenario: Removed direct provider

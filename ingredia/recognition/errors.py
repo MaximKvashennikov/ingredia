@@ -1,10 +1,10 @@
-"""Typed, transport-independent failures without secret payloads."""
+"""Безопасные категории ошибок распознавания."""
 
 from enum import StrEnum
 
 
 class FailureCode(StrEnum):
-    """Stable machine-readable reasons shared by application adapters."""
+    """Стабильные коды ошибок для сервисов и адаптеров приложения."""
 
     FORBIDDEN = "forbidden"
     DUPLICATE = "duplicate"
@@ -23,10 +23,15 @@ class FailureCode(StrEnum):
 
 
 class RecognitionFailure(Exception):
-    """A safe failure with no provider response body or credentials."""
+    """Ошибка распознавания с безопасной категорией и диагностическим кодом."""
 
     def __init__(self, code: FailureCode, provider_code: str | None = None) -> None:
-        """Store a typed reason and an optional sanitized provider code."""
+        """Создать прикладную ошибку.
+
+        Args:
+            code: Категория отказа, известная приложению.
+            provider_code: Очищенный код провайдера, если он доступен.
+        """
         self.code = code
         self.provider_code = provider_code
         super().__init__(code.value)

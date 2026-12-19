@@ -1,7 +1,7 @@
 """Telegram navigation and administrative authorization through fake transport."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from aiogram import Bot
 from aiogram.methods import AnswerCallbackQuery, EditMessageText, SendMessage, SendRichMessage
@@ -11,6 +11,7 @@ from test_telegram import FakeRecognizer, FakeSession
 
 from ingredia.adapters.telegram import create_dispatcher
 from ingredia.adapters.telegram_admin.router import create_admin_dispatcher
+from ingredia.clock import current_date
 from ingredia.recognition.service import PhotoTrial
 
 
@@ -59,7 +60,11 @@ def callback(actor, data, identifier=100):
 
 
 def test_private_menu_profile_and_manual_stock(recognition):
-    """Use real handlers to register, store a purchase and read private inventory."""
+    """Зарегистрировать пользователя, сохранить покупку и проверить изоляцию запасов.
+
+    Args:
+        recognition: Подготовленный результат распознавания для подмены AI.
+    """
 
     async def run():
         async with database() as (service, _):
@@ -71,8 +76,10 @@ def test_private_menu_profile_and_manual_stock(recognition):
                 isinstance(method, SendMessage) and method.reply_markup
                 for method in session.methods
             )
-            await dispatcher.feed_update(bot, update(1, "/add Молоко | 2 | l | 2026-11-05", 2))
-            await dispatcher.feed_update(bot, update(1, "/add Молоко | 2 | l | 2026-11-05", 2))
+            expiry = current_date() + timedelta(days=7)
+            purchase = update(1, f"/add Молоко | 2 | l | {expiry}", 2)
+            await dispatcher.feed_update(bot, purchase)
+            await dispatcher.feed_update(bot, purchase)
             assert len(await service.inventory(1)) == 1
             await dispatcher.feed_update(bot, update(1, "Личный кабинет", 3))
             assert "Личный кабинет" in session.methods[-1].text

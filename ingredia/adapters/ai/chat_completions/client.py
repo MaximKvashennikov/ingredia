@@ -1,4 +1,4 @@
-"""Bounded HTTP transport without provider selection or automatic retries."""
+"""HTTP-транспорт с ограничением ресурсов и одним запросом на операцию."""
 
 from collections.abc import Callable
 
@@ -12,7 +12,17 @@ MAX_RESPONSE_BYTES = 256 * 1024
 
 
 async def read_bounded(response: httpx.Response) -> bytes:
-    """Reject a response before its body exceeds the memory budget."""
+    """Прочитать ответ в пределах допустимого объёма памяти.
+
+    Args:
+        response: Открытый поток HTTP-ответа.
+
+    Returns:
+        Декодированные байты тела ответа.
+
+    Raises:
+        RecognitionFailure: Тело больше 256 КиБ.
+    """
     body = bytearray()
     async for chunk in response.aiter_bytes():
         if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
@@ -22,7 +32,7 @@ async def read_bounded(response: httpx.Response) -> bytes:
 
 
 class ChatCompletionClient:
-    """Share serialization and transport while keeping provider error rules injected."""
+    """Отправлять запросы Chat Completions с правилами ошибок выбранного провайдера."""
 
     def __init__(
         self,
@@ -31,14 +41,31 @@ class ChatCompletionClient:
         endpoint: str,
         failure: Callable[[int, bytes], RecognitionFailure],
     ) -> None:
-        """Inject a fixed trusted route and a safe provider-specific error mapper."""
+        """Настроить транспорт для одного провайдера.
+
+        Args:
+            client: Общий HTTP-клиент приложения.
+            api_key: Секретный ключ выбранного провайдера.
+            endpoint: Доверенный HTTPS-адрес Chat Completions.
+            failure: Функция преобразования HTTP-статуса и тела ошибки в прикладную ошибку.
+        """
         self._client = client
         self._key = api_key
         self._endpoint = endpoint
         self._failure = failure
 
     async def complete(self, request: BaseModel) -> VisionCompletion:
-        """Issue exactly one request; never retry, follow redirects or choose a fallback."""
+        """Отправить один запрос и проверить полноту ответа.
+
+        Args:
+            request: Типизированное тело запроса выбранного провайдера.
+
+        Returns:
+            Проверенная оболочка с одним ответом модели.
+
+        Raises:
+            RecognitionFailure: Сбой сети, отказ API, превышение лимита или неверный ответ.
+        """
         try:
             async with self._client.stream(
                 "POST",

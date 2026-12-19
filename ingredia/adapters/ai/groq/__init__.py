@@ -1,4 +1,4 @@
-"""Groq provider adapters implementing the existing recognition ports."""
+"""Адаптеры распознавания через Groq."""
 
 from ingredia.adapters.ai.groq.recognizer import GroqRecognizer
 

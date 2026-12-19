@@ -1,4 +1,4 @@
-"""Recipe generation through the explicitly selected Groq model."""
+"""Подбор рецептов через выбранную модель Groq."""
 
 import httpx
 from pydantic import SecretStr
@@ -19,12 +19,17 @@ from ingredia.recipes.prompting import recipe_prompt, stock_context
 
 
 class GroqRecipeGenerator:
-    """Use one bounded structured request, with no implicit fallback."""
+    """Подобрать рецепты одним запросом со структурированным ответом."""
 
     source = f"AI · Groq / {MODEL}"
 
     def __init__(self, client: httpx.AsyncClient, key: SecretStr) -> None:
-        """Reuse the provider transport and lifecycle managed by the composition root."""
+        """Подготовить транспорт для подбора блюд.
+
+        Args:
+            client: HTTP-клиент, которым управляет приложение.
+            key: Секретный ключ Groq.
+        """
         self._api = GroqClient(client, key)
 
     async def suggest(

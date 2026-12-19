@@ -34,9 +34,15 @@ def settings(provider, **credentials):
     )
 
 
-@pytest.mark.parametrize("provider", ["openrouter", "groq"])
-def test_both_providers_implement_photo_and_text_ports(provider, jpeg, recognition):
-    """Switch provider without changing the application result or requiring an inactive key."""
+@pytest.mark.parametrize("provider", ["openrouter", "groq", "polza"])
+def test_providers_implement_photo_and_text_ports(provider, jpeg, recognition):
+    """Проверить порты фото и текста с ключом только выбранного провайдера.
+
+    Args:
+        provider: Выбранный провайдер.
+        jpeg: Тестовые байты изображения.
+        recognition: Успешный ответ модели с наблюдениями.
+    """
 
     async def run():
         calls = []
@@ -58,6 +64,11 @@ def test_both_providers_implement_photo_and_text_ports(provider, jpeg, recogniti
                     assert schema["strict"] is True
                     assert "schema" in schema and "schema_value" not in schema
                     assert schema["schema"]["additionalProperties"] is False
+            elif provider == "polza":
+                assert str(request.url) == "https://polza.ai/api/v1/chat/completions"
+                assert payload["model"] == "openai/gpt-5.4-mini"
+                assert payload["response_format"] == {"type": "json_object"}
+                assert payload["max_tokens"] == 4096 and "provider" not in payload
             else:
                 assert str(request.url) == "https://openrouter.ai/api/v1/chat/completions"
                 assert payload["model"] == "openai/gpt-4.1-mini"
@@ -90,7 +101,7 @@ def test_both_providers_implement_photo_and_text_ports(provider, jpeg, recogniti
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("provider", ["groq", "openrouter"])
+@pytest.mark.parametrize("provider", ["groq", "openrouter", "polza"])
 @pytest.mark.parametrize("empty", [None, ""])
 def test_selected_provider_requires_its_own_key(provider, empty):
     """A missing key fails configuration instead of silently selecting the other adapter."""
@@ -322,5 +333,45 @@ def test_json_mode_photo_still_rejects_invalid_domain_data(jpeg):
             with pytest.raises(RecognitionFailure) as error:
                 await ports.photo.recognize(prepare_photo(jpeg))
         assert error.value.code == "invalid_response"
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("status", "category"),
+    [(401, "credentials"), (402, "billing"), (429, "quota"), (302, "unavailable")],
+)
+def test_polza_failure_never_retries_or_redirects(status, category, caplog):
+    """Проверить безопасный отказ Polza.ai и отсутствие повторной отправки.
+
+    Args:
+        status: Синтетический HTTP-статус провайдера.
+        category: Безопасная категория для приложения.
+        caplog: Перехват диагностических сообщений.
+    """
+
+    async def run():
+        calls = []
+
+        def handle(request):
+            calls.append(request.url.host)
+            return httpx.Response(
+                status,
+                content=b"private-provider-body",
+                headers={"Location": "https://example.test/"},
+            )
+
+        config = settings("polza", polza=SecretStr("synthetic-polza-key"))
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handle), follow_redirects=True
+        ) as client:
+            adapter = create_ai_adapters(config.ai, client).text
+            with pytest.raises(RecognitionFailure) as caught:
+                await adapter.recognize_text("Два литра молока")
+        assert caught.value.code.value == category
+        assert caught.value.provider_code == str(status)
+        assert calls == ["polza.ai"]
+        assert "private-provider-body" not in caplog.text
+        assert "synthetic-polza-key" not in caplog.text
 
     asyncio.run(run())

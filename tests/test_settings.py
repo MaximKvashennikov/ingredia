@@ -21,6 +21,8 @@ def test_nested_environment_fields_and_secret_representations(monkeypatch):
         "AI__PROVIDER": "groq",
         "AI__GROQ__API_KEY": "synthetic-groq-key",
         "AI__OPENROUTER__API_KEY": "synthetic-openrouter-key",
+        "AI__POLZA__API_KEY": "synthetic-pza-key",
+        "AI__POLZA__TEXT_MODEL": "openai/gpt-4.1-mini",
         "DATABASE__URL": "postgresql+asyncpg://synthetic:password@localhost/db",
         "LOGGING__LEVEL": "WARNING",
     }
@@ -33,12 +35,16 @@ def test_nested_environment_fields_and_secret_representations(monkeypatch):
     assert config.telegram.trial.allowed_user_ids == frozenset({1, 2})
     assert config.ai.provider == "groq" and config.logging.level == "WARNING"
     assert config.ai.groq.api_key.get_secret_value() == values["AI__GROQ__API_KEY"]
+    assert config.ai.polza.api_key.get_secret_value() == values["AI__POLZA__API_KEY"]
+    assert config.ai.polza.text_model == "openai/gpt-4.1-mini"
+    assert config.ai.polza.vision_model == "openai/gpt-5.4-mini"
     assert config.database.url.get_secret_value() == values["DATABASE__URL"]
     for name in [
         "TELEGRAM__USER__TOKEN",
         "TELEGRAM__ADMIN__TOKEN",
         "AI__GROQ__API_KEY",
         "AI__OPENROUTER__API_KEY",
+        "AI__POLZA__API_KEY",
         "DATABASE__URL",
     ]:
         assert values[name] not in repr(config)

@@ -3,6 +3,7 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from ingredia.accounts.models import AccessDenied, BatchInput, Conflict
 from ingredia.accounts.service import AccountService
+from ingredia.clock import current_date
 from ingredia.storage.models import Audit, Base
 
 
@@ -46,7 +48,9 @@ async def account_scenario(url):
         two = await service.register(2, "Same")
         assert one.id != two.id
         assert (await service.register(1, "Same")).id == one.id
-        data = BatchInput(name="Молоко", quantity="2", unit="l", expiry="2026-11-05")
+        data = BatchInput(
+            name="Молоко", quantity="2", unit="l", expiry=current_date() + timedelta(days=7)
+        )
         first = await service.add(1, "event1", data)
         assert (await service.add(1, "event1", data)).id == first.id
         assert (await service.add(1, "event2", data)).id != first.id

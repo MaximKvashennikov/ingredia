@@ -1,4 +1,4 @@
-"""Implement the photo and text recognition ports with one Groq/Qwen adapter."""
+"""Распознавание фото и текста через Groq и Qwen."""
 
 import httpx
 from pydantic import SecretStr
@@ -20,14 +20,29 @@ from ingredia.recognition.prompting import render_prompt
 
 
 class GroqRecognizer:
-    """Return the same validated observations used by the existing inventory flow."""
+    """Вернуть проверенные наблюдения для общего сценария добавления покупок."""
 
     def __init__(self, client: httpx.AsyncClient, api_key: SecretStr) -> None:
-        """Inject shared HTTP lifecycle and provider-specific credentials."""
+        """Подготовить транспорт распознавания Groq.
+
+        Args:
+            client: Общий HTTP-клиент приложения.
+            api_key: Секретный ключ Groq.
+        """
         self._api = GroqClient(client, api_key)
 
     async def recognize(self, photo: PreparedPhoto) -> PhotoRecognition:
-        """Extract images using JSON mode; reject schema violations locally."""
+        """Распознать продукты на фотографии через JSON mode.
+
+        Args:
+            photo: Нормализованное изображение чека или продуктов.
+
+        Returns:
+            Проверенные наблюдения о продуктах.
+
+        Raises:
+            RecognitionFailure: Провайдер отклонил запрос либо ответ нарушает схему.
+        """
         request = GroqRequest(
             response_format=JsonObjectFormat(),
             messages=(
@@ -45,7 +60,17 @@ class GroqRecognizer:
         return parse_observations(await self._api.complete(request))
 
     async def recognize_text(self, text: str) -> PhotoRecognition:
-        """Extract free-text groceries through the same domain contract."""
+        """Распознать продукты из свободного текста.
+
+        Args:
+            text: Список покупок длиной до 4000 символов.
+
+        Returns:
+            Проверенные наблюдения о продуктах.
+
+        Raises:
+            RecognitionFailure: Провайдер отклонил запрос либо ответ нарушает схему.
+        """
         request = GroqRequest(
             messages=(
                 SystemMessage(content=render_prompt("purchase_text", schema_in_response=True)),

@@ -1,4 +1,4 @@
-"""Map Groq failures to safe categories and log bounded diagnostic codes."""
+"""Преобразование ошибок Groq в безопасные диагностические категории."""
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -7,19 +7,27 @@ from ingredia.recognition.errors import FailureCode, RecognitionFailure
 
 
 class ErrorDetails(BaseModel):
-    """Accept only a bounded code, never error text or failed generations."""
+    """Код провайдера с ограниченным форматом и длиной."""
 
     code: str | None = Field(default=None, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
 
 
 class ErrorEnvelope(BaseModel):
-    """Read only the safe subset of a provider error."""
+    """Подмножество полей ошибки Groq для диагностики."""
 
     error: ErrorDetails
 
 
 def provider_failure(status: int, body: bytes) -> RecognitionFailure:
-    """Log status and an allowlisted code without user payloads or credentials."""
+    """Преобразовать ошибку Groq и записать безопасную диагностику.
+
+    Args:
+        status: HTTP-статус отказа API.
+        body: Байты ответа, из которых читается только известный код.
+
+    Returns:
+        Прикладная ошибка с категорией отказа.
+    """
     diagnostic = None
     try:
         diagnostic = ErrorEnvelope.model_validate_json(body).error.code

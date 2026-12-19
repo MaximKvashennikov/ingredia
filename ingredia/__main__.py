@@ -1,4 +1,4 @@
-"""Run the Telegram photo trial with centrally configured logging."""
+"""Точка запуска ботов Telegram с общей конфигурацией журналирования."""
 
 import uvicorn
 
@@ -7,7 +7,7 @@ from ingredia.settings import get_settings
 
 
 def main() -> None:
-    """Configure logging once and start one local process without reload."""
+    """Настроить журналирование и запустить один процесс приложения."""
     config = get_settings()
     secrets = tuple(
         secret
@@ -16,6 +16,7 @@ def main() -> None:
             config.telegram.admin.token,
             config.ai.groq.api_key,
             config.ai.openrouter.api_key,
+            config.ai.polza.api_key,
             config.database.url,
         )
         if secret is not None

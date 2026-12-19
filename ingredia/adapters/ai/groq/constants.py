@@ -1,4 +1,4 @@
-"""Fixed Groq route and model selected by the user."""
+"""Доверенный адрес Groq и выбранная модель."""
 
 from typing import Final, Literal
 

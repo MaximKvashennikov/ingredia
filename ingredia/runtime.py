@@ -1,4 +1,4 @@
-"""Compose provider and channel resources for the single-process photo trial."""
+"""Запуск адаптеров, ботов и обслуживания запасов в одном процессе."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -28,7 +28,13 @@ logger = get_logger(__name__)
 
 @dataclass(frozen=True)
 class TrialRuntime:
-    """Runtime state exposed to application health reporting."""
+    """Хранить запущенные задачи для проверки состояния приложения.
+
+    Attributes:
+        polling_task: Получение обновлений пользовательского бота.
+        admin_task: Получение обновлений администратора, если он настроен.
+        retention_task: Периодическое удаление просроченных запасов, если подключена БД.
+    """
 
     polling_task: asyncio.Task[None]
     admin_task: asyncio.Task[None] | None = None
@@ -36,12 +42,25 @@ class TrialRuntime:
 
     @property
     def is_running(self) -> bool:
-        """Report whether the local polling task is still active."""
+        """Проверить, получает ли пользовательский бот обновления.
+
+        Returns:
+            True, пока задача получения обновлений не завершилась.
+        """
         return not self.polling_task.done()
 
 
 async def verify_bot(bot: Bot, expected_username: str) -> None:
-    """Check credentials and refuse to replace an existing webhook."""
+    """Проверить имя бота и допустимость запуска long polling.
+
+    Args:
+        bot: Клиент Telegram с токеном проверяемого бота.
+        expected_username: Имя бота без символа @.
+
+    Raises:
+        RuntimeError: Имя не совпадает с настройкой или уже задан webhook.
+        TelegramAPIError: Telegram отклонил проверочный запрос.
+    """
     identity = await bot.get_me()
     if identity.username != expected_username:
         raise RuntimeError("Telegram bot username does not match settings")
@@ -50,14 +69,22 @@ async def verify_bot(bot: Bot, expected_username: str) -> None:
 
 
 async def stop_polling(task: asyncio.Task[None]) -> None:
-    """Cancel polling and its serial handler before closing network clients."""
+    """Остановить получение обновлений до закрытия сетевых клиентов.
+
+    Args:
+        task: Задача long polling одного из ботов.
+    """
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     logger.info("Photo trial polling stopped")
 
 
 async def stop_retention(task: asyncio.Task[None]) -> None:
-    """Cancel maintenance before closing its database engine."""
+    """Остановить очистку запасов до закрытия соединений БД.
+
+    Args:
+        task: Задача периодической очистки просроченных партий.
+    """
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     logger.info("Expired stock maintenance stopped")
@@ -65,7 +92,18 @@ async def stop_retention(task: asyncio.Task[None]) -> None:
 
 @asynccontextmanager
 async def run_photo_trial(config: Settings) -> AsyncIterator[TrialRuntime]:
-    """Own and close every trial resource in reverse construction order."""
+    """Запустить ботов и прикладные сервисы с общим жизненным циклом.
+
+    Args:
+        config: Настройки провайдера, Telegram, базы и журналирования.
+
+    Yields:
+        Задачи запущенного приложения для проверки состояния.
+
+    Raises:
+        RuntimeError: У выбранного провайдера нет ключа или пользовательский бот не прошёл проверку.
+        TelegramAPIError: Telegram отклонил проверку пользовательского бота.
+    """
     async with AsyncExitStack() as resources:
         client = await resources.enter_async_context(
             httpx.AsyncClient(follow_redirects=False, trust_env=False)

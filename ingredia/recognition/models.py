@@ -1,4 +1,4 @@
-"""Validated observations extracted from a photograph."""
+"""Прикладные схемы результата распознавания покупок."""
 
 from datetime import date
 from typing import Annotated, Literal, Self
@@ -9,7 +9,7 @@ ShortText = Annotated[str, Field(min_length=1, max_length=300)]
 
 
 class Observation(BaseModel):
-    """A value explicitly visible on a label or countable in the photograph."""
+    """Количество или объём с единицей измерения и источником наблюдения."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -19,7 +19,7 @@ class Observation(BaseModel):
 
 
 class ProductObservation(BaseModel):
-    """One visible product, with unknown attributes represented by null."""
+    """Наблюдение об одном продукте с необязательными распознанными атрибутами."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -35,7 +35,14 @@ class ProductObservation(BaseModel):
 
     @model_validator(mode="after")
     def check_evidence(self) -> Self:
-        """Reject unsupported dates and unclear products without a question."""
+        """Проверить происхождение срока и согласованность уточнения.
+
+        Returns:
+            Текущее наблюдение после успешной проверки.
+
+        Raises:
+            ValueError: Для срока нет основания либо поля уточнения противоречат друг другу.
+        """
         if self.expiry_date is not None and self.expiry_evidence is None:
             raise ValueError("An expiry date needs visible label evidence")
         if self.name is None and not self.needs_clarification:
@@ -48,7 +55,7 @@ class ProductObservation(BaseModel):
 
 
 class PhotoRecognition(BaseModel):
-    """Validated photo observations; these are candidates, not inventory changes."""
+    """Проверенный список кандидатов в покупки и предупреждения распознавания."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 

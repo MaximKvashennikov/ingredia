@@ -1,4 +1,4 @@
-"""Groq-specific routing over the shared bounded chat-completions transport."""
+"""Подключение Groq через общий транспорт Chat Completions."""
 
 import httpx
 from pydantic import SecretStr
@@ -12,5 +12,10 @@ class GroqClient(ChatCompletionClient):
     """Зафиксировать endpoint и политику ошибок Groq без зависимости от других провайдеров."""
 
     def __init__(self, client: httpx.AsyncClient, api_key: SecretStr) -> None:
-        """Inject an application-owned network client and masked credentials."""
+        """Настроить HTTP-транспорт Groq.
+
+        Args:
+            client: Общий HTTP-клиент приложения.
+            api_key: Секретный ключ Groq.
+        """
         super().__init__(client, api_key, ENDPOINT, provider_failure)

@@ -1,1 +1,1 @@
-"""Typed food recognition independent of Telegram and storage."""
+"""Прикладные контракты распознавания покупок."""

@@ -1,4 +1,4 @@
-"""Convert a completed generation into validated domain observations."""
+"""Проверка содержимого ответа модели по прикладным схемам."""
 
 import re
 
@@ -13,7 +13,18 @@ JSON_FENCE = re.compile(r"\x60\x60\x60(?:json)?\s*\n(.*?)\n\x60\x60\x60", re.DOT
 
 
 def parse_model[T: BaseModel](completion: VisionCompletion, model: type[T]) -> T:
-    """Reject truncated or schema-invalid results without exposing their contents."""
+    """Проверить ответ модели, не раскрывая его содержимое при ошибке.
+
+    Args:
+        completion: Оболочка с одним вариантом ответа модели.
+        model: Тип Pydantic для проверки прикладного JSON.
+
+    Returns:
+        Данные, соответствующие указанной схеме.
+
+    Raises:
+        RecognitionFailure: Ответ усечён, не завершён или нарушает схему.
+    """
     choice = completion.choices[0]
     if choice.finish_reason != "stop":
         raise RecognitionFailure(FailureCode.INVALID_RESPONSE)
@@ -32,5 +43,15 @@ def parse_model[T: BaseModel](completion: VisionCompletion, model: type[T]) -> T
 
 
 def parse_observations(completion: VisionCompletion) -> PhotoRecognition:
-    """Validate extraction through the same safe completion parser."""
+    """Проверить ответ с распознанными покупками.
+
+    Args:
+        completion: Оболочка с ответом модели в режиме JSON.
+
+    Returns:
+        Список проверенных наблюдений для черновика покупки.
+
+    Raises:
+        RecognitionFailure: Ответ не завершён или нарушает схему распознавания.
+    """
     return parse_model(completion, PhotoRecognition)

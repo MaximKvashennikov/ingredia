@@ -220,9 +220,13 @@ def test_unknown_quantity_units_and_estimates_are_explicit():
     assert result.confirmed_expiry is None and "срок по оценке" in result.note
 
 
-@pytest.mark.parametrize("provider", ["groq", "openrouter"])
+@pytest.mark.parametrize("provider", ["groq", "openrouter", "polza"])
 def test_recipe_adapter_contract_and_validation(provider):
-    """Both selected providers obey the same port without leaking account identifiers."""
+    """Проверить выбор модели и отсутствие идентификаторов владельца в запросе рецептов.
+
+    Args:
+        provider: Провайдер, настроенный для генерации рецептов.
+    """
 
     async def run():
         calls = []
@@ -236,6 +240,10 @@ def test_recipe_adapter_contract_and_validation(provider):
             assert json.loads(context)["excluded_titles"] == ["Прежнее блюдо"]
             if provider == "groq":
                 assert payload["response_format"]["json_schema"]["name"] == "recipe_suggestions"
+            elif provider == "polza":
+                assert request.url.host == "polza.ai"
+                assert payload["model"] == "openai/gpt-5.4-mini"
+                assert payload["response_format"] == {"type": "json_object"}
             else:
                 assert payload["model"] == "openai/gpt-4.1-mini"
             return httpx.Response(

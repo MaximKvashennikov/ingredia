@@ -1,4 +1,4 @@
-"""Groq-specific structured output and instruct-mode request options."""
+"""Форматы структурированного ответа и параметры модели Groq."""
 
 from typing import Any, Literal
 
@@ -31,7 +31,14 @@ UNSUPPORTED_CONSTRAINTS = frozenset(
 
 
 def schema_structure(value: Any) -> Any:
-    """Preserve shape while leaving fine-grained domain constraints to Pydantic."""
+    """Удалить ограничения схемы, которые Groq не поддерживает.
+
+    Args:
+        value: Узел JSON Schema, полученный из прикладной модели.
+
+    Returns:
+        Узел с совместимыми ограничениями и исходной структурой данных.
+    """
     if isinstance(value, dict):
         return {
             key: schema_structure(item)
@@ -44,7 +51,7 @@ def schema_structure(value: Any) -> Any:
 
 
 class ObservationSchema(BaseModel):
-    """Provider-side structural schema; local validators remain authoritative."""
+    """Структурная схема для Groq. Прикладные ограничения проверяются после ответа."""
 
     name: str = "food_observations"
     strict: Literal[True] = True
@@ -55,20 +62,20 @@ class ObservationSchema(BaseModel):
 
 
 class ResponseFormat(BaseModel):
-    """Request strict structured output rather than parsing arbitrary prose."""
+    """Режим ответа по строгой схеме наблюдений."""
 
     type: Literal["json_schema"] = "json_schema"
     json_schema: ObservationSchema = Field(default_factory=ObservationSchema)
 
 
 class JsonObjectFormat(BaseModel):
-    """Use the documented vision JSON mode while validating the schema locally."""
+    """Режим JSON-объекта для мультимодального запроса."""
 
     type: Literal["json_object"] = "json_object"
 
 
 class GroqRequest(BaseModel):
-    """One bounded Qwen request, with no tools, streaming or hidden retries."""
+    """Одиночный запрос Qwen с ограничением размера ответа."""
 
     model_config = ConfigDict(extra="forbid")
     model: Literal["qwen/qwen3.8-27b"] = MODEL
